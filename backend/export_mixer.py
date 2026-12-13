@@ -19,17 +19,17 @@ def _find_stem_file(job_dir: Path, stem_name: str) -> Path:
     raise FileNotFoundError(f"Stem {stem_name} not found")
 
 
-def create_mix(job_dir: str, muted_stems: List[str]) -> str:
+def create_mix(job_dir: str, all_stems: List[str], muted_stems: List[str]) -> str:
     """Crée un mix MP3 en excluant les stems mutés.
 
     Args:
         job_dir: Dossier contenant les stems
+        all_stems: Pistes du job (dépend du mode de séparation)
         muted_stems: Liste des stems à exclure (ex: ["bass", "vocals"])
 
     Returns:
         Chemin du fichier MP3 généré
     """
-    all_stems = ["vocals", "drums", "bass", "other"]
     active_stems = [s for s in all_stems if s not in muted_stems]
 
     if not active_stems:

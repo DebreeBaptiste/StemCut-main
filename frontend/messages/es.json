@@ -10,6 +10,7 @@
     "processingDefault": "Separando stems con Demucs...",
     "processingInit": "Inicializando...",
     "processingHint": "Esto puede tardar de 1 a 5 minutos según tu máquina",
+    "processingHintHq": "Modo alta calidad: cuenta unas 4 veces el tiempo habitual",
     "dropzoneLabel": "Arrastra y suelta un archivo de audio",
     "dropzoneHint": "MP3, WAV, FLAC • Procesado con Demucs",
     "youtubeLabel": "O importa desde YouTube",
@@ -22,7 +23,7 @@
       "youtubeDownload": "Descargando desde YouTube...",
       "separationStart": "Iniciando la separación...",
       "aiInit": "Cargando los módulos de IA...",
-      "modelDownload": "Descargando el modelo Demucs (~85 MB)...",
+      "modelDownload": "Descargando el modelo de IA (~{size} MB)...",
       "modelDownloadError": "Error al descargar el modelo: {error}",
       "modelLoad": "Cargando el modelo Demucs ({device})...",
       "demucsStart": "Iniciando Demucs ({device})...",
@@ -37,6 +38,22 @@
       "finalizing": "Finalizando...",
       "done": "¡Listo!",
       "error": "La separación ha fallado"
+    },
+    "modes": {
+      "title": "Modo de separación",
+      "fast": {
+        "name": "Rápido",
+        "desc": "4 pistas · Demucs"
+      },
+      "hq": {
+        "name": "Alta calidad",
+        "desc": "4 pistas · ~4× más lento"
+      },
+      "six": {
+        "name": "6 instrumentos",
+        "desc": "+ guitarra y piano"
+      },
+      "download": "Primer uso: descarga de ~{size} MB"
     }
   },
   "mixer": {
@@ -44,6 +61,8 @@
     "stemDrums": "Batería",
     "stemBass": "Bajo",
     "stemOther": "Otros",
+    "stemGuitar": "Guitarra",
+    "stemPiano": "Piano",
     "headerProject": "Proyecto",
     "headerTitle": "Mezclador multipista",
     "exportHint": "Las pistas silenciadas no se incluirán en la exportación",

@@ -20,14 +20,20 @@ import {
 } from "@/lib/api";
 import { useMetronome } from "@/hooks/useMetronome";
 
-const STEMS = [
-  { key: "vocals", color: "#f97316" },
-  { key: "drums", color: "#3b82f6" },
-  { key: "bass", color: "#22c55e" },
-  { key: "other", color: "#8b5cf6" },
-] as const;
+// Les pistes dépendent du mode de séparation du job (4 ou 6) : la liste vient
+// du backend (getStems), dans l'ordre d'affichage.
+const STEM_COLORS: Record<string, string> = {
+  vocals: "#f97316",
+  drums: "#3b82f6",
+  bass: "#22c55e",
+  guitar: "#eab308",
+  piano: "#ec4899",
+  other: "#8b5cf6",
+};
+const FALLBACK_COLOR = "#6b7280";
+const DEFAULT_VOLUME = 0.7;
 
-type StemKey = (typeof STEMS)[number]["key"];
+type StemKey = string;
 
 function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -40,14 +46,16 @@ export default function MixerPage() {
   const navigate = useNavigate();
   const t = useTranslations("mixer");
 
-  const stemLabels: Record<StemKey, string> = {
-    vocals: t("stemVocals"),
-    drums: t("stemDrums"),
-    bass: t("stemBass"),
-    other: t("stemOther"),
+  const stemLabel = (key: StemKey): string => {
+    const msgKey = `stem${key[0].toUpperCase()}${key.slice(1)}`;
+    return t.has(msgKey) ? t(msgKey) : key;
   };
 
   const [stems, setStems] = useState<Stems | null>(null);
+  const stemKeys: StemKey[] = stems ? Object.keys(stems) : [];
+  // Pour les callbacks mémorisés (deps vides) qui parcourent les pistes.
+  const stemKeysRef = useRef<StemKey[]>([]);
+  stemKeysRef.current = stemKeys;
   const [loadError, setLoadError] = useState("");
 
   const waveRefs = useRef<Partial<Record<StemKey, WaveTrackHandle>>>({});
@@ -58,24 +66,10 @@ export default function MixerPage() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState<Record<StemKey, boolean>>({
-    vocals: false,
-    drums: false,
-    bass: false,
-    other: false,
-  });
-  const [solo, setSolo] = useState<Record<StemKey, boolean>>({
-    vocals: false,
-    drums: false,
-    bass: false,
-    other: false,
-  });
-  const [volumes, setVolumes] = useState<Record<StemKey, number>>({
-    vocals: 0.7,
-    drums: 0.7,
-    bass: 0.7,
-    other: 0.7,
-  });
+  // Valeurs absentes = non muté / pas solo / volume par défaut.
+  const [muted, setMuted] = useState<Record<StemKey, boolean>>({});
+  const [solo, setSolo] = useState<Record<StemKey, boolean>>({});
+  const [volumes, setVolumes] = useState<Record<StemKey, number>>({});
   const [exporting, setExporting] = useState(false);
   const [exportingDaw, setExportingDaw] = useState(false);
   const [toasts, setToasts] = useState<
@@ -159,9 +153,9 @@ export default function MixerPage() {
       vols: Record<StemKey, number>,
     ) => {
       if (muteS[key]) return 0;
-      const anySolo = STEMS.some((s) => soloS[s.key]);
+      const anySolo = stemKeysRef.current.some((k) => soloS[k]);
       if (anySolo && !soloS[key]) return 0;
-      return vols[key];
+      return vols[key] ?? DEFAULT_VOLUME;
     },
     [],
   );
@@ -173,7 +167,7 @@ export default function MixerPage() {
       soloS: Record<StemKey, boolean>,
       vols: Record<StemKey, number>,
     ) => {
-      STEMS.forEach(({ key }) => {
+      stemKeysRef.current.forEach((key) => {
         waveRefs.current[key]?.setVolume(
           getEffectiveVolume(key, muteS, soloS, vols),
         );
@@ -185,8 +179,8 @@ export default function MixerPage() {
   const handleReady = useCallback((key: StemKey) => {
     waveRefs.current[key] = waveRefs.current[key];
     readyCount.current++;
-    if (readyCount.current === STEMS.length) {
-      const dur = waveRefs.current["vocals"]?.getDuration() ?? 0;
+    if (readyCount.current === stemKeysRef.current.length) {
+      const dur = waveRefs.current[stemKeysRef.current[0]]?.getDuration() ?? 0;
       setDuration(dur);
       setAllReady(true);
     }
@@ -198,7 +192,7 @@ export default function MixerPage() {
     const { enabled, start, end } = loopRef.current;
     const dur = durationRef.current;
     if (enabled && end - start > 0.3 && t >= end && dur > 0) {
-      STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(start / dur));
+      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
       setCurrentTime(start);
       currentTimeRef.current = start;
     }
@@ -208,7 +202,7 @@ export default function MixerPage() {
     const { enabled, start } = loopRef.current;
     const dur = durationRef.current;
     if (enabled && dur > 0) {
-      STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(start / dur));
+      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
       setCurrentTime(start);
     } else {
       setIsPlaying(false);
@@ -217,7 +211,7 @@ export default function MixerPage() {
   }, []);
 
   const togglePlay = useCallback(() => {
-    const all = STEMS.map((s) => waveRefs.current[s.key]).filter(
+    const all = stemKeysRef.current.map((k) => waveRefs.current[k]).filter(
       Boolean,
     ) as WaveTrackHandle[];
     if (isPlaying) {
@@ -237,14 +231,14 @@ export default function MixerPage() {
 
   const setSpeedAll = useCallback((r: number) => {
     setSpeed(r);
-    STEMS.forEach(({ key }) => waveRefs.current[key]?.setPlaybackRate(r));
+    stemKeysRef.current.forEach((key) => waveRefs.current[key]?.setPlaybackRate(r));
   }, []);
 
   // Seek all tracks to a given time in seconds
   const seekAllToTime = useCallback((t: number) => {
     const dur = durationRef.current;
     if (!dur) return;
-    STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(t / dur));
+    stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(t / dur));
     setCurrentTime(t);
   }, []);
 
@@ -323,7 +317,7 @@ export default function MixerPage() {
         const end = liveLoopEndRef.current;
         const dur = durationRef.current;
         if (start !== null && end !== null && end - start > 0.3 && dur > 0) {
-          STEMS.forEach(({ key }) =>
+          stemKeysRef.current.forEach((key) =>
             waveRefs.current[key]?.seekTo(start / dur),
           );
           setCurrentTime(start);
@@ -390,7 +384,7 @@ export default function MixerPage() {
   const handleExport = useCallback(async () => {
     setExporting(true);
     try {
-      const mutedStems = STEMS.filter((s) => muted[s.key]).map((s) => s.key);
+      const mutedStems = stemKeys.filter((k) => muted[k]);
       const { blob, filename } = await exportMix(jobId, mutedStems);
 
       if (window.electronAPI?.saveDownload) {
@@ -497,7 +491,9 @@ export default function MixerPage() {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      // h-screen (pas min-h-screen) : avec 6 pistes, seule la liste défile et
+      // la barre de lecture reste visible en bas de la fenêtre.
+      className="h-screen flex flex-col"
       style={{ background: "#0a0a12" }}
     >
       {/* Header */}
@@ -545,12 +541,13 @@ export default function MixerPage() {
       </header>
 
       {/* Tracks */}
-      <div className="flex-1 overflow-y-auto py-4 px-6 flex flex-col gap-3">
-        {STEMS.map(({ key, color }) => {
-          const isMuted = muted[key];
-          const isSolo = solo[key];
-          const vol = volumes[key];
-          const label = stemLabels[key];
+      <div className="flex-1 min-h-0 overflow-y-auto py-4 px-6 flex flex-col gap-3">
+        {stemKeys.map((key, index) => {
+          const color = STEM_COLORS[key] ?? FALLBACK_COLOR;
+          const isMuted = !!muted[key];
+          const isSolo = !!solo[key];
+          const vol = volumes[key] ?? DEFAULT_VOLUME;
+          const label = stemLabel(key);
 
           return (
             <div
@@ -639,11 +636,12 @@ export default function MixerPage() {
                   ref={(el) => {
                     if (el) waveRefs.current[key] = el;
                   }}
-                  url={stems[key as keyof typeof stems]}
+                  url={stems[key]}
                   color={color}
                   onReady={() => handleReady(key)}
-                  onTimeUpdate={key === "vocals" ? handleTimeUpdate : undefined}
-                  onFinish={key === "vocals" ? handleFinish : undefined}
+                  // Une seule piste (la première) pilote le temps et la fin.
+                  onTimeUpdate={index === 0 ? handleTimeUpdate : undefined}
+                  onFinish={index === 0 ? handleFinish : undefined}
                 />
                 {/* Overlay: bloque les events du shadow DOM WaveSurfer */}
                 <div style={{ position: "absolute", inset: 0, zIndex: 10 }} />

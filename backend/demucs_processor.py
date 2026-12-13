@@ -1,4 +1,4 @@
-"""Wrapper pour Demucs - séparation audio en 4 stems.
+"""Moteur de séparation Demucs (htdemucs, htdemucs_ft, htdemucs_6s…).
 
 En mode développement (non-gelé) : exécute Demucs en subprocess pour avoir
 la sortie tqdm en temps réel.
@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 # progress_callback(pourcentage, clé d'étape, paramètres) : la clé est traduite
 # côté frontend (messages/*.json → home.progress.<clé>), voir main._write_progress.
@@ -62,12 +62,71 @@ def _hf_hub_cache_dir() -> Path:
     return Path(hf_home) / "hub"
 
 
-def _model_is_cached() -> bool:
-    # demucs >= 4.1 charge htdemucs depuis le HuggingFace Hub (adefossez/HTDemucs)
-    # et ne se replie sur l'ancien cache torch.hub (*.th) qu'en cas d'échec du Hub :
-    # un ancien fichier .th n'évite donc pas le téléchargement.
-    hf_repo = _hf_hub_cache_dir() / "models--adefossez--HTDemucs" / "snapshots"
-    return hf_repo.exists() and any(hf_repo.glob("*/*.safetensors"))
+def _hf_repo_id(model_name: str) -> str:
+    # Même correspondance que demucs.hf.hf_repo_name (htdemucs_ft → HTDemucs-ft),
+    # recopiée pour ne pas importer demucs (et torch) juste pour un test de cache.
+    if model_name == "htdemucs":
+        repo = "HTDemucs"
+    elif model_name.startswith("htdemucs_"):
+        repo = "HTDemucs-" + model_name[len("htdemucs_"):]
+    else:
+        repo = "Demucs-" + model_name
+    return f"adefossez/{repo}"
+
+
+def _model_is_cached(model_name: str = "htdemucs") -> bool:
+    # demucs >= 4.1 charge les modèles depuis le HuggingFace Hub (un dépôt par
+    # modèle : <nom>.yaml + un .safetensors par sous-modèle du bag) et ne se
+    # replie sur l'ancien cache torch.hub (*.th) qu'en cas d'échec du Hub : un
+    # ancien fichier .th n'évite donc pas le téléchargement.
+    repo_dir = "models--" + _hf_repo_id(model_name).replace("/", "--")
+    snapshots = _hf_hub_cache_dir() / repo_dir / "snapshots"
+    if not snapshots.exists():
+        return False
+    for snap in snapshots.iterdir():
+        bag_file = snap / f"{model_name}.yaml"
+        if not bag_file.exists():
+            continue
+        try:
+            import yaml
+            with open(bag_file) as f:
+                sigs = yaml.safe_load(f).get("models", [])
+        except Exception:
+            continue
+        if sigs and all((snap / f"{sig}.safetensors").exists() for sig in sigs):
+            return True
+    return False
+
+
+def _ensure_model(
+    model_name: str,
+    download_mb: int,
+    progress_callback: Optional[ProgressCallback],
+) -> None:
+    """Télécharge le modèle dans le cache HF s'il n'y est pas, avec une
+    progression dédiée : la séparation qui suit n'affiche plus que ses propres
+    barres (sinon les barres de téléchargement se mélangent à celles de Demucs)."""
+    if _model_is_cached(model_name):
+        return
+    params = {"size": download_mb}
+    if progress_callback:
+        progress_callback(13, "modelDownload", params)
+    stop_dl = threading.Event()
+    if progress_callback:
+        threading.Thread(
+            target=_heartbeat,
+            args=(stop_dl, progress_callback, 13, 24, "modelDownload", params),
+            daemon=True,
+        ).start()
+    try:
+        from huggingface_hub import snapshot_download
+        snapshot_download(_hf_repo_id(model_name))
+    except Exception as e:
+        if progress_callback:
+            progress_callback(13, "modelDownloadError", {"error": str(e)[:80]})
+        raise
+    finally:
+        stop_dl.set()
 
 
 def _load_audio_no_ffprobe(input_path: str, samplerate: int, channels: int) -> 'torch.Tensor':
@@ -105,19 +164,23 @@ def _heartbeat(
     start_pct: int,
     max_pct: int,
     step: str,
+    params: Optional[dict] = None,
 ):
     """Updates progress with a slowly increasing percentage while a step is running."""
     pct = start_pct
     while not stop_event.wait(10):
         pct = min(pct + 1, max_pct)
-        progress_callback(pct, step, {"percent": pct})
+        progress_callback(pct, step, {**(params or {}), "percent": pct})
 
 
 def _process_via_api(
     input_path: str,
     output_dir: str,
+    model_name: str,
+    download_mb: int,
+    relative_cost: float,
     progress_callback: Optional[ProgressCallback] = None,
-) -> None:
+) -> List[str]:
     """Production path: Demucs Python API (no subprocess). Used when frozen."""
     if progress_callback:
         progress_callback(11, "aiInit")
@@ -154,30 +217,10 @@ def _process_via_api(
 
     device = _get_best_device()
 
-    if not _model_is_cached():
-        if progress_callback:
-            progress_callback(13, "modelDownload")
-        stop_dl = threading.Event()
-        if progress_callback:
-            t2 = threading.Thread(
-                target=_heartbeat,
-                args=(stop_dl, progress_callback, 13, 24, "modelDownload"),
-                daemon=True,
-            )
-            t2.start()
-        try:
-            model = get_model('htdemucs')
-        except Exception as e:
-            stop_dl.set()
-            if progress_callback:
-                progress_callback(13, "modelDownloadError", {"error": str(e)[:80]})
-            raise
-        finally:
-            stop_dl.set()
-    else:
-        if progress_callback:
-            progress_callback(15, "modelLoad", {"device": device})
-        model = get_model('htdemucs')
+    _ensure_model(model_name, download_mb, progress_callback)
+    if progress_callback:
+        progress_callback(15, "modelLoad", {"device": device})
+    model = get_model(model_name)
     model.eval()
     if device != 'cpu':
         model.to(device)
@@ -203,7 +246,9 @@ def _process_via_api(
         def _infer_heartbeat():
             while not stop_infer.wait(8):
                 elapsed = int(time.time() - _t0)
-                pct = min(26 + elapsed // 6, 79)
+                # Pas de progression réelle via l'API : estimation au temps
+                # écoulé, plus lente pour les modèles plus coûteux.
+                pct = min(26 + int(elapsed / (6 * relative_cost)), 79)
                 progress_callback(pct, "separating", {"percent": pct})
 
         threading.Thread(target=_infer_heartbeat, daemon=True).start()
@@ -237,25 +282,33 @@ def _process_via_api(
     if progress_callback:
         progress_callback(85, "compressing")
 
+    step = max(1, 12 // len(model.sources))
     for i, stem in enumerate(model.sources):
         if progress_callback:
-            progress_callback(85 + i * 3, "compressingStem", {"stem": stem})
+            progress_callback(85 + i * step, "compressingStem", {"stem": stem})
         _compress_stem_to_mp3(out / f"{stem}.wav")
 
-    shutil.rmtree(out / "htdemucs", ignore_errors=True)
+    shutil.rmtree(out / model_name, ignore_errors=True)
 
     if progress_callback:
         progress_callback(98, "finalizing")
+
+    return list(model.sources)
 
 
 def _process_via_subprocess(
     input_path: str,
     output_dir: str,
+    model_name: str,
+    download_mb: int,
+    n_models: int,
     progress_callback: Optional[ProgressCallback] = None,
-) -> None:
+) -> List[str]:
     """Dev path: spawns `python -m demucs` subprocess for live tqdm output."""
     python_executable = sys.executable
     device = _get_best_device()
+
+    _ensure_model(model_name, download_mb, progress_callback)
 
     if progress_callback:
         progress_callback(15, "demucsStart", {"device": device})
@@ -263,7 +316,7 @@ def _process_via_subprocess(
     def run_demucs(dev: str) -> tuple:
         cmd = [
             python_executable, "-m", "demucs",
-            "-n", "htdemucs",
+            "-n", model_name,
             "-d", dev,
             input_path,
             "-o", output_dir,
@@ -283,6 +336,11 @@ def _process_via_subprocess(
         )
 
         all_lines = []
+        # Un bag de N modèles (htdemucs_ft) affiche N barres tqdm successives :
+        # on détecte le passage à la barre suivante quand le pourcentage repart
+        # en arrière, pour une progression globale continue.
+        bar_index = 0
+        last_pct = 0
         for line in process.stdout:
             line = line.strip()
             if line:
@@ -290,8 +348,12 @@ def _process_via_subprocess(
             match = re.search(r"(\d+)%", line)
             if match and progress_callback:
                 pct = int(match.group(1))
-                mapped = 15 + int(pct * 0.65)
-                progress_callback(mapped, "separating", {"percent": pct})
+                if pct < last_pct and bar_index < n_models - 1:
+                    bar_index += 1
+                last_pct = pct
+                overall = (bar_index * 100 + pct) // n_models
+                mapped = 15 + int(overall * 0.65)
+                progress_callback(mapped, "separating", {"percent": overall})
 
         process.wait()
         return process.returncode, "\n".join(all_lines[-30:])
@@ -310,38 +372,67 @@ def _process_via_subprocess(
         progress_callback(82, "movingFiles")
 
     input_name = Path(input_path).stem
-    demucs_output = Path(output_dir) / "htdemucs" / input_name
+    demucs_output = Path(output_dir) / model_name / input_name
 
     if not demucs_output.exists():
         raise Exception("Dossier de sortie Demucs introuvable")
 
-    stems = ["vocals", "drums", "bass", "other"]
+    stems = sorted(p.stem for p in demucs_output.glob("*.wav"))
+    if not stems:
+        raise Exception("Aucune piste dans la sortie Demucs")
+    step = max(1, 12 // len(stems))
     for i, stem in enumerate(stems):
         src = demucs_output / f"{stem}.wav"
         dst = Path(output_dir) / f"{stem}.wav"
-
-        if src.exists():
-            shutil.move(str(src), str(dst))
-        else:
-            raise Exception(f"Stem {stem} introuvable dans la sortie Demucs")
+        shutil.move(str(src), str(dst))
 
         if progress_callback:
-            progress_callback(85 + i * 3, "compressingStem", {"stem": stem})
+            progress_callback(85 + i * step, "compressingStem", {"stem": stem})
         _compress_stem_to_mp3(dst)
 
-    shutil.rmtree(Path(output_dir) / "htdemucs", ignore_errors=True)
+    shutil.rmtree(Path(output_dir) / model_name, ignore_errors=True)
 
     if progress_callback:
         progress_callback(98, "finalizing")
 
+    return stems
 
-def process_audio(
-    input_path: str,
-    output_dir: str,
-    progress_callback: Optional[ProgressCallback] = None,
-):
-    """Traite un fichier audio avec Demucs et compresse les stems en MP3."""
-    if _is_frozen():
-        _process_via_api(input_path, output_dir, progress_callback)
-    else:
-        _process_via_subprocess(input_path, output_dir, progress_callback)
+
+class DemucsEngine:
+    """Moteur de séparation Demucs pour un modèle donné (voir separation.MODES).
+
+    n_models : nombre de sous-modèles du bag (barres de progression successives).
+    relative_cost : durée relative à htdemucs, pour estimer la progression.
+    """
+
+    def __init__(
+        self,
+        model_name: str,
+        n_models: int = 1,
+        relative_cost: float = 1.0,
+        download_mb: int = 0,
+    ):
+        self.model_name = model_name
+        self.n_models = n_models
+        self.relative_cost = relative_cost
+        self.download_mb = download_mb
+
+    def is_ready(self) -> bool:
+        return _model_is_cached(self.model_name)
+
+    def separate(
+        self,
+        input_path: str,
+        output_dir: str,
+        progress_callback: Optional[ProgressCallback] = None,
+    ) -> List[str]:
+        """Sépare le fichier, compresse les pistes en MP3, retourne leurs noms."""
+        if _is_frozen():
+            return _process_via_api(
+                input_path, output_dir, self.model_name, self.download_mb,
+                self.relative_cost, progress_callback,
+            )
+        return _process_via_subprocess(
+            input_path, output_dir, self.model_name, self.download_mb,
+            self.n_models, progress_callback,
+        )

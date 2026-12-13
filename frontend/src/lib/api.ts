@@ -34,13 +34,29 @@ export interface Job {
   name?: string | null;
   favorite?: boolean;
   duration_s?: number | null;
+  mode?: SeparationModeId;
 }
 
-export interface Stems {
-  vocals: string;
-  drums: string;
-  bass: string;
-  other: string;
+/** Piste → URL de streaming, dans l'ordre d'affichage (4 ou 6 pistes selon le mode). */
+export type Stems = Record<string, string>;
+
+export type SeparationModeId = "fast" | "hq" | "six";
+
+export interface SeparationMode {
+  id: SeparationModeId;
+  stems: string[];
+  /** Modèle déjà téléchargé : sinon ~download_mb Mo au premier usage. */
+  cached: boolean;
+  download_mb: number;
+}
+
+export async function getModes(): Promise<{
+  default: SeparationModeId;
+  modes: SeparationMode[];
+}> {
+  const res = await apiFetch(`/api/modes`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
 }
 
 export interface DownloadPayload {
@@ -61,9 +77,13 @@ function getFilenameFromResponse(res: Response, fallback: string): string {
   return fallback;
 }
 
-export async function uploadFile(file: File): Promise<{ job_id: string }> {
+export async function uploadFile(
+  file: File,
+  mode: SeparationModeId,
+): Promise<{ job_id: string }> {
   const formData = new FormData();
   formData.append("file", file);
+  formData.append("mode", mode);
   const res = await apiFetch(`/api/input`, {
     method: "POST",
     body: formData,
@@ -72,9 +92,13 @@ export async function uploadFile(file: File): Promise<{ job_id: string }> {
   return res.json();
 }
 
-export async function importYoutube(url: string): Promise<{ job_id: string }> {
+export async function importYoutube(
+  url: string,
+  mode: SeparationModeId,
+): Promise<{ job_id: string }> {
   const formData = new FormData();
   formData.append("youtube_url", url);
+  formData.append("mode", mode);
   const res = await apiFetch(`/api/input`, {
     method: "POST",
     body: formData,
@@ -83,10 +107,12 @@ export async function importYoutube(url: string): Promise<{ job_id: string }> {
   return res.json();
 }
 
-export async function getStems(jobId: string): Promise<{ stems: Stems }> {
+export async function getStems(
+  jobId: string,
+): Promise<{ stems: Stems; mode: SeparationModeId }> {
   const res = await apiFetch(`/api/tracks/${jobId}`);
   if (!res.ok) throw new Error(await res.text());
-  const data: { stems: Stems } = await res.json();
+  const data: { stems: Stems; mode: SeparationModeId } = await res.json();
   // Le backend renvoie des chemins relatifs (/api/stream/...). Dans Electron la
   // page est servie depuis app://stemcut : il faut les préfixer par le backend
   // et y joindre le jeton.
@@ -95,8 +121,8 @@ export async function getStems(jobId: string): Promise<{ stems: Stems }> {
       k,
       p.startsWith("/") ? mediaUrl(p) : p,
     ]),
-  ) as unknown as Stems;
-  return { stems };
+  );
+  return { stems, mode: data.mode };
 }
 
 export interface JobStatus {
@@ -104,7 +130,14 @@ export interface JobStatus {
   progress: number;
   /** Clé d'étape traduite côté front : home.progress.<step> */
   step?: string;
-  params?: { percent?: number; device?: string; stem?: string; error?: string };
+  params?: {
+    percent?: number;
+    device?: string;
+    stem?: string;
+    error?: string;
+    /** Taille du modèle en cours de téléchargement (Mo) */
+    size?: number;
+  };
   /** Détail technique (erreurs) ou ancien message en clair (anciens jobs) */
   message: string;
 }

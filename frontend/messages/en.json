@@ -10,6 +10,7 @@
     "processingDefault": "Separating stems with Demucs...",
     "processingInit": "Initializing...",
     "processingHint": "This may take 1 to 5 minutes depending on your machine",
+    "processingHintHq": "High quality mode: count about 4× the usual time",
     "dropzoneLabel": "Drag and drop an audio file",
     "dropzoneHint": "MP3, WAV, FLAC • Processed via Demucs",
     "youtubeLabel": "Or import from YouTube",
@@ -22,7 +23,7 @@
       "youtubeDownload": "Downloading from YouTube...",
       "separationStart": "Starting separation...",
       "aiInit": "Loading AI modules...",
-      "modelDownload": "Downloading the Demucs model (~85 MB)...",
+      "modelDownload": "Downloading the AI model (~{size} MB)...",
       "modelDownloadError": "Model download failed: {error}",
       "modelLoad": "Loading the Demucs model ({device})...",
       "demucsStart": "Starting Demucs ({device})...",
@@ -37,6 +38,22 @@
       "finalizing": "Finalizing...",
       "done": "Done!",
       "error": "Separation failed"
+    },
+    "modes": {
+      "title": "Separation mode",
+      "fast": {
+        "name": "Fast",
+        "desc": "4 tracks · Demucs"
+      },
+      "hq": {
+        "name": "High quality",
+        "desc": "4 tracks · ~4× slower"
+      },
+      "six": {
+        "name": "6 instruments",
+        "desc": "+ guitar & piano"
+      },
+      "download": "First use: ~{size} MB download"
     }
   },
   "mixer": {
@@ -44,6 +61,8 @@
     "stemDrums": "Drums",
     "stemBass": "Bass",
     "stemOther": "Other",
+    "stemGuitar": "Guitar",
+    "stemPiano": "Piano",
     "headerProject": "Project",
     "headerTitle": "Multi-track mixer",
     "exportHint": "Muted tracks will be silent in the export",
