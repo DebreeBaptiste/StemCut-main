@@ -149,7 +149,7 @@ export default function SettingsModal({ open, onClose }: Props) {
             <h2 className="text-white font-semibold text-base tracking-tight">
               {t("title")}
             </h2>
-            <p className="text-gray-500 text-xs mt-0.5">StemCut v1.4.0</p>
+            <p className="text-gray-500 text-xs mt-0.5">StemCut v{__APP_VERSION__}</p>
           </div>
           <button
             onClick={onClose}
