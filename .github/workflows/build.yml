@@ -46,6 +46,18 @@ jobs:
           pip install --upgrade pip
           pip install -r backend/requirements.txt pyinstaller
 
+      # Sur un runner macOS 14+, pip choisit le wheel scipy macosx_14_0_arm64
+      # (Accelerate récent), qui ne s'importe pas avant macOS 13.3 → détection
+      # BPM cassée sur Monterey. On force le wheel macosx_12_0_arm64.
+      - name: Use macOS 12-compatible scipy wheel
+        run: |
+          SCIPY_VERSION=$(pip show scipy | awk '/^Version/{print $2}')
+          pip download "scipy==${SCIPY_VERSION}" --no-deps \
+            --only-binary=:all: --platform macosx_12_0_arm64 \
+            --python-version 3.11 -d "$RUNNER_TEMP/scipy-whl"
+          pip install --force-reinstall --no-deps "$RUNNER_TEMP"/scipy-whl/scipy-*.whl
+          python -c "import scipy, scipy.linalg; print('scipy', scipy.__version__, 'OK')"
+
       - name: Build backend binary (PyInstaller)
         run: |
           cd backend
