@@ -5,7 +5,7 @@
   "main": "electron/main.js",
   "scripts": {
     "electron:dev": "ELECTRON_RUN_AS_NODE= NODE_ENV=development electron .",
-    "build:frontend": "cd frontend && npm run build && cp -r .next/static .next/standalone/.next/static && ([ -d public ] && cp -r public .next/standalone/public || true)",
+    "build:frontend": "cd frontend && npm run build",
     "build:backend": "bash scripts/build-backend-mac.sh",
     "build:backend:x64": "bash scripts/build-backend-mac-x64.sh",
     "electron:build": "bash scripts/build-backend-mac.sh && npm run build:frontend && electron-builder --mac --arm64",
@@ -45,8 +45,8 @@
           ]
         },
         {
-          "from": "frontend/.next/standalone",
-          "to": "frontend-standalone"
+          "from": "frontend/dist",
+          "to": "frontend-dist"
         }
       ]
     },
@@ -64,8 +64,8 @@
           ]
         },
         {
-          "from": "frontend/.next/standalone",
-          "to": "frontend-standalone"
+          "from": "frontend/dist",
+          "to": "frontend-dist"
         }
       ]
     },

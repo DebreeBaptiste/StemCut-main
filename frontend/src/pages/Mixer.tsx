@@ -1,8 +1,6 @@
-"use client";
-
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useParams, useNavigate } from "react-router";
+import { useTranslations } from "use-intl";
 import {
   ArrowLeft,
   Play,
@@ -38,8 +36,8 @@ function formatTime(sec: number): string {
 }
 
 export default function MixerPage() {
-  const { jobId } = useParams<{ jobId: string }>();
-  const router = useRouter();
+  const { jobId = "" } = useParams<{ jobId: string }>();
+  const navigate = useNavigate();
   const t = useTranslations("mixer");
 
   const stemLabels: Record<StemKey, string> = {
@@ -468,7 +466,7 @@ export default function MixerPage() {
         <div className="text-center">
           <p className="text-red-400 mb-4">{loadError}</p>
           <button
-            onClick={() => router.push("/")}
+            onClick={() => navigate("/")}
             className="text-violet-400 hover:underline text-sm"
           >
             {t("backHome")}
@@ -508,7 +506,7 @@ export default function MixerPage() {
         style={{ borderBottom: "1px solid #1e1e2e", paddingTop: "48px" }}
       >
         <button
-          onClick={() => router.push("/bibliotheque")}
+          onClick={() => navigate("/bibliotheque")}
           className="no-drag p-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#1e1e2e] transition-colors"
         >
           <ArrowLeft size={18} />

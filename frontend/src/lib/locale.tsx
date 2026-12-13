@@ -1,8 +1,6 @@
-'use client'
-
 import { createContext, useContext, useState, useEffect } from 'react'
-import { NextIntlClientProvider } from 'next-intl'
-import type { AbstractIntlMessages } from 'next-intl'
+import { IntlProvider } from 'use-intl'
+import type { AbstractIntlMessages } from 'use-intl'
 
 import en from '../../messages/en.json'
 import fr from '../../messages/fr.json'
@@ -55,9 +53,9 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <LocaleContext.Provider value={{ locale, setLocale }}>
-      <NextIntlClientProvider locale={locale} messages={MESSAGES[locale]}>
+      <IntlProvider locale={locale} messages={MESSAGES[locale]}>
         {children}
-      </NextIntlClientProvider>
+      </IntlProvider>
     </LocaleContext.Provider>
   )
 }

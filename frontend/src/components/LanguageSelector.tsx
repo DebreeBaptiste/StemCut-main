@@ -1,5 +1,3 @@
-'use client'
-
 import { useLocaleContext, LOCALES, type Locale } from '@/lib/locale'
 
 const LOCALE_LABELS: Record<Locale, string> = {

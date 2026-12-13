@@ -58,14 +58,14 @@ if (-not (Test-Path "$REPO\dist-backend\stemcut-backend\stemcut-backend.exe")) {
 }
 Write-Host "Backend pret : $REPO\dist-backend\stemcut-backend\"
 
-# 3. Build frontend Next.js
+# 3. Build frontend (Vite)
 Write-Host ""
-Write-Host "Build frontend Next.js..."
+Write-Host "Build frontend (Vite)..."
 Set-Location "$REPO\frontend"
+npm ci
 npm run build
-Copy-Item -Recurse -Force ".next\static" ".next\standalone\.next\static"
-if (Test-Path "public") {
-    Copy-Item -Recurse -Force "public" ".next\standalone\public"
+if (-not (Test-Path "$REPO\frontend\dist\index.html")) {
+    Write-Error "Build frontend echoue : frontend\dist\index.html introuvable"
 }
 
 # 4. Packaging Electron

@@ -1,24 +1,48 @@
 const {
   app,
   BrowserWindow,
-  utilityProcess,
   ipcMain,
   dialog,
   shell,
+  protocol,
+  net,
 } = require("electron");
 const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const http = require("http");
+const { pathToFileURL } = require("url");
 
 const ROOT = path.join(__dirname, "..");
-const NEXT_PORT = 3000;
+const VITE_DEV_PORT = 5173;
 const BACKEND_PORT = 8000;
 const IS_DEV = !app.isPackaged;
+// En dev, STEMCUT_USE_DIST=1 charge frontend/dist (build Vite) au lieu du
+// serveur Vite — pratique pour tester le build de prod sans packager.
+const USE_VITE_DEV_SERVER = IS_DEV && !process.env.STEMCUT_USE_DIST;
+const FRONTEND_DIR = app.isPackaged
+  ? path.join(process.resourcesPath, "frontend-dist")
+  : path.join(ROOT, "frontend", "dist");
+const APP_ORIGIN = "app://stemcut";
+
+// Le frontend (build Vite statique) est servi via app://stemcut/ : origine
+// stable pour le CORS du backend, et pas de serveur HTTP local à lancer.
+// Doit être appelé avant app.ready.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "app",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 let mainWindow;
 let backendProcess;
-let frontendProcess;
+let frontendProcess; // serveur Vite (dev uniquement)
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -180,52 +204,52 @@ function waitForPort(port, timeout = 30_000) {
         return;
       }
       http
-        .get(`http://localhost:${port}`, () => resolve())
+        .get(`http://127.0.0.1:${port}`, () => resolve())
         .on("error", () => setTimeout(check, 500));
     };
     check();
   });
 }
 
-function startFrontend() {
-  if (IS_DEV) {
-    const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-    frontendProcess = spawn(npm, ["run", "dev"], {
-      cwd: path.join(ROOT, "frontend"),
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
-    });
-    if (frontendProcess.stdout)
-      frontendProcess.stdout.on("data", (d) =>
-        process.stdout.write("[frontend] " + d),
+function registerAppProtocol() {
+  const root = path.resolve(FRONTEND_DIR);
+  protocol.handle("app", (request) => {
+    const { pathname } = new URL(request.url);
+    const rel = decodeURIComponent(pathname).replace(/^\/+/, "") || "index.html";
+    const filePath = path.resolve(root, rel);
+    if (filePath !== root && !filePath.startsWith(root + path.sep)) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    return net.fetch(pathToFileURL(filePath).toString());
+  });
+}
+
+// Retourne l'URL à charger dans la fenêtre.
+async function startFrontend() {
+  if (!USE_VITE_DEV_SERVER) {
+    if (!fs.existsSync(path.join(FRONTEND_DIR, "index.html"))) {
+      throw new Error(
+        `Frontend introuvable : ${FRONTEND_DIR}\n\nLance "npm run build" dans frontend/.`,
       );
-    if (frontendProcess.stderr)
-      frontendProcess.stderr.on("data", (d) =>
-        process.stdout.write("[frontend] " + d),
-      );
-  } else {
-    const serverPath = path.join(
-      process.resourcesPath,
-      "frontend-standalone",
-      "server.js",
-    );
-    frontendProcess = utilityProcess.fork(serverPath, [], {
-      stdio: "pipe",
-      env: {
-        ...process.env,
-        PORT: String(NEXT_PORT),
-        HOSTNAME: "127.0.0.1",
-        NODE_ENV: "production",
-      },
-    });
-    frontendProcess.stdout?.on("data", (d) =>
-      process.stdout.write("[frontend] " + d),
-    );
-    frontendProcess.stderr?.on("data", (d) =>
-      process.stdout.write("[frontend] " + d),
-    );
+    }
+    return `${APP_ORIGIN}/index.html`;
   }
 
-  return waitForPort(NEXT_PORT);
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  frontendProcess = spawn(npm, ["run", "dev"], {
+    cwd: path.join(ROOT, "frontend"),
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "" },
+    shell: process.platform === "win32",
+  });
+  frontendProcess.stdout?.on("data", (d) =>
+    process.stdout.write("[frontend] " + d),
+  );
+  frontendProcess.stderr?.on("data", (d) =>
+    process.stdout.write("[frontend] " + d),
+  );
+
+  await waitForPort(VITE_DEV_PORT);
+  return `http://127.0.0.1:${VITE_DEV_PORT}`;
 }
 
 async function createWindow() {
@@ -234,8 +258,8 @@ async function createWindow() {
   console.log("Backend ready.");
 
   console.log("Starting frontend...");
-  await startFrontend();
-  console.log("Frontend ready.");
+  const frontendUrl = await startFrontend();
+  console.log("Frontend ready:", frontendUrl);
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -255,7 +279,7 @@ async function createWindow() {
     show: false,
   });
 
-  mainWindow.loadURL(`http://localhost:${NEXT_PORT}`);
+  mainWindow.loadURL(frontendUrl);
   mainWindow.once("ready-to-show", () => mainWindow.show());
   mainWindow.on("closed", () => {
     mainWindow = null;
@@ -350,6 +374,7 @@ app.whenReady().then(() => {
   if (process.platform === "darwin") {
     app.dock.setIcon(path.join(__dirname, "icons", "icon.png"));
   }
+  registerAppProtocol();
   createWindow().catch((err) => {
     const logPath = path.join(getStorageDir(), "stemcut.log");
     dialog.showErrorBox(

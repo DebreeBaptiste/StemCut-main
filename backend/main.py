@@ -82,7 +82,13 @@ app = FastAPI(title="StemCut API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    # app://stemcut : frontend packagé dans Electron
+    # 127.0.0.1/localhost:5173 : serveur Vite en dev
+    allow_origins=[
+        "app://stemcut",
+        "http://127.0.0.1:5173",
+        "http://localhost:5173",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

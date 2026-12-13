@@ -1,8 +1,6 @@
-'use client'
-
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
-import { useRouter } from 'next/navigation'
-import { useTranslations, useLocale } from 'next-intl'
+import { useNavigate } from 'react-router'
+import { useTranslations, useLocale } from 'use-intl'
 import {
   Music, Trash2, ChevronRight, Plus, Pencil, Check, X,
   Star, Play, Pause, Search,
@@ -30,7 +28,7 @@ function formatDuration(s: number): string {
 }
 
 export default function BibliothequePage() {
-  const router = useRouter()
+  const navigate = useNavigate()
   const t = useTranslations('library')
   const locale = useLocale()
   const [jobs, setJobs] = useState<Job[]>([])
@@ -140,7 +138,7 @@ export default function BibliothequePage() {
             </p>
           </div>
           <button
-            onClick={() => router.push('/')}
+            onClick={() => navigate('/')}
             className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white"
             style={{ background: 'linear-gradient(135deg, #7c3aed, #d946ef)' }}
           >
@@ -193,7 +191,7 @@ export default function BibliothequePage() {
             {displayedJobs.map(job => (
               <div
                 key={job.job_id}
-                onClick={() => editingId !== job.job_id && router.push(`/mixer/${job.job_id}`)}
+                onClick={() => editingId !== job.job_id && navigate(`/mixer/${job.job_id}`)}
                 className="flex items-center gap-4 rounded-2xl px-5 py-4 cursor-pointer transition-colors hover:bg-[#16161f]"
                 style={{ background: '#111118', border: '1px solid #1e1e2e' }}
               >

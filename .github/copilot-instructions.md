@@ -2,12 +2,12 @@
 
 ## Project Overview
 
-StemCut est une application **locale et minimaliste** de séparation audio en stems (similaire à Moises), permettant aux musiciens de pratiquer leur instrument en isolant ou supprimant des pistes spécifiques. L'architecture est un **monorepo Next.js + FastAPI**, avec traitement ML local via Demucs.
+StemCut est une application **locale et minimaliste** de séparation audio en stems (similaire à Moises), permettant aux musiciens de pratiquer leur instrument en isolant ou supprimant des pistes spécifiques. L'architecture est un **monorepo React (Vite) + FastAPI**, avec traitement ML local via Demucs.
 
 ## Architecture & Stack
 
-### Frontend (Next.js App Router)
-- **Stack**: Next.js (App Router), TypeScript, Silk HQ pour l'UI
+### Frontend (React + Vite)
+- **Stack**: React, Vite, React Router (HashRouter), TypeScript, Silk HQ pour l'UI
 - **State**: Zustand pour gestion globale (player sync, stems, UI state)
 - **Audio**: `<audio>` HTML pour MVP, Web Audio API pour contrôles avancés
 - **Pattern**: Single-page app avec drag & drop, multi-track player synchronisé
@@ -55,7 +55,7 @@ POST /api/export         # Génère mix selon stems mutés (ex: ["bass","vocals"
 ```
 stemcut/
 ├── backend/          # FastAPI + Demucs
-├── frontend/         # Next.js App
+├── frontend/         # React + Vite App
 └── launcher.sh       # Script one-click (futur: Tauri app)
 ```
 
@@ -64,7 +64,7 @@ stemcut/
 # Backend (FastAPI)
 cd backend && uvicorn main:app --reload
 
-# Frontend (Next.js)
+# Frontend (Vite)
 cd frontend && npm run dev
 ```
 
@@ -74,7 +74,7 @@ cd frontend && npm run dev
 ./launcher.sh  # Lance backend + frontend en parallèle
 
 # Futur: Tauri app avec backend Python embarqué
-# Double-clic → app native avec FastAPI + Next.js intégré
+# Double-clic → app native avec FastAPI + frontend statique intégré
 ```
 
 ### Installer Demucs

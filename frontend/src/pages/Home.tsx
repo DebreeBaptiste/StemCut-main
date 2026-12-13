@@ -1,8 +1,6 @@
-'use client';
-
 import { useRef, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useNavigate } from 'react-router';
+import { useTranslations } from 'use-intl';
 import {
   Mic,
   Drum,
@@ -21,7 +19,7 @@ import { uploadFile, importYoutube } from '@/lib/api';
 type State = 'idle' | 'processing';
 
 export default function HomePage() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const t = useTranslations('home');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<State>('idle');
@@ -52,7 +50,7 @@ export default function HomePage() {
             setProgressMsg(data.message ?? '');
 
             if (data.status === 'completed') {
-              router.push(`/mixer/${job_id}`);
+              navigate(`/mixer/${job_id}`);
             } else if (data.status === 'error') {
               setState('idle');
               setProgress(0);
@@ -74,7 +72,7 @@ export default function HomePage() {
         );
       }
     },
-    [router, t],
+    [navigate, t],
   );
 
   const handleFile = useCallback(

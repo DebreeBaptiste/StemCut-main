@@ -20,8 +20,7 @@ lsof -ti :3000 | xargs kill -9 2>/dev/null || true
 
 # Extra cleanup par nom de process
 pkill -9 -f "uvicorn main:app" 2>/dev/null || true
-pkill -9 -f "next start" 2>/dev/null || true
-pkill -9 -f "next dev" 2>/dev/null || true
+pkill -9 -f "vite preview" 2>/dev/null || true
 
 sleep 1
 
@@ -73,12 +72,12 @@ for i in {1..15}; do
     sleep 1
 done
 
-# Lancer le frontend Next.js en mode production
-echo "⚛️  Préparation du frontend Next.js..."
+# Lancer le frontend (build Vite servi par "vite preview", qui proxifie /api → :8000)
+echo "⚛️  Préparation du frontend..."
 cd "$SCRIPT_DIR/frontend"
 
-# Build si .next n'existe pas ou si le code source a changé
-if [ ! -d ".next" ] || [ "$(find app components -newer .next/BUILD_ID 2>/dev/null | head -1)" ]; then
+# Build si dist n'existe pas ou si le code source a changé
+if [ ! -f "dist/index.html" ] || [ "$(find src messages index.html -newer dist/index.html 2>/dev/null | head -1)" ]; then
     echo "   📦 Building frontend (première fois ou code modifié)..."
     npm run build > ../logs/frontend-build.log 2>&1
     if [ $? -ne 0 ]; then
@@ -89,8 +88,8 @@ if [ ! -d ".next" ] || [ "$(find app components -newer .next/BUILD_ID 2>/dev/nul
     echo "   ✓ Build terminé"
 fi
 
-echo "⚛️  Démarrage du frontend Next.js (production)..."
-PORT=3000 npm run start > ../logs/frontend.log 2>&1 &
+echo "⚛️  Démarrage du frontend (port 3000)..."
+npm run preview > ../logs/frontend.log 2>&1 &
 FRONTEND_PID=$!
 cd "$SCRIPT_DIR"
 

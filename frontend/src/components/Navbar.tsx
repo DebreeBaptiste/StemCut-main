@@ -1,9 +1,7 @@
-'use client'
-
 import { useState } from 'react'
-import Link from 'next/link'
+import { Link } from 'react-router'
 import { Library, Settings } from 'lucide-react'
-import { useTranslations } from 'next-intl'
+import { useTranslations } from 'use-intl'
 import SettingsModal from './SettingsModal'
 import LanguageSelector from './LanguageSelector'
 
@@ -14,7 +12,7 @@ export default function Navbar() {
   return (
     <>
       <nav className="fixed top-[40px] left-0 right-0 z-50 flex items-center justify-between px-8 py-4">
-        <Link href="/" className="no-drag text-xl font-bold text-violet-400 tracking-tight">
+        <Link to="/" className="no-drag text-xl font-bold text-violet-400 tracking-tight">
           StemCut
         </Link>
 
@@ -22,7 +20,7 @@ export default function Navbar() {
           <LanguageSelector />
 
           <Link
-            href="/bibliotheque"
+            to="/bibliotheque"
             className="no-drag flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
           >
             <Library size={16} />

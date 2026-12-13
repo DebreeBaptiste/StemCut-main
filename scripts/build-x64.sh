@@ -41,10 +41,8 @@ arch -x86_64 "$VENV_X64/bin/pyinstaller" stemcut_backend.spec \
 
 # ── 4. Builder le frontend (si pas encore fait) ────────────────────────────
 echo ""
-echo "🔨 Build frontend Next.js..."
-cd "$REPO/frontend" && npm run build
-cp -r .next/static .next/standalone/.next/static
-[ -d public ] && cp -r public .next/standalone/public || true
+echo "🔨 Build frontend (Vite)..."
+cd "$REPO/frontend" && npm ci && npm run build
 
 # ── 5. Builder Electron x64 ────────────────────────────────────────────────
 echo ""

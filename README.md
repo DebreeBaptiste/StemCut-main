@@ -59,8 +59,12 @@ cd backend
 
 ```bash
 cd frontend
-npm run dev
+npm run dev   # http://127.0.0.1:5173 (/api proxifié vers :8000)
 ```
+
+Ou dans Electron (lance backend + Vite) : `npm run electron:dev` à la racine.
+Pour tester le build de prod dans Electron sans packager :
+`cd frontend && npm run build && cd .. && STEMCUT_USE_DIST=1 npm run electron:dev`.
 
 Ou via le launcher one-click :
 
@@ -112,7 +116,7 @@ stemcut/
 │   ├── export_mixer.py       # Export mix personnalisé
 │   ├── server_entry.py       # Point d'entrée PyInstaller
 │   └── stemcut_backend.spec  # Spec PyInstaller
-├── frontend/                 # Next.js + Zustand + Tailwind
+├── frontend/                 # React + Vite + Tailwind (SPA statique)
 ├── electron/                 # Electron shell
 ├── scripts/
 │   ├── build-backend-mac.sh  # Binaire arm64
@@ -124,7 +128,7 @@ stemcut/
 ## Stack technique
 
 - **Backend** : FastAPI, Demucs, PyDub, yt-dlp, imageio-ffmpeg
-- **Frontend** : Next.js, TypeScript, Zustand, Tailwind CSS
+- **Frontend** : React, Vite, React Router, use-intl, TypeScript, Tailwind CSS
 - **ML** : Demucs (Meta Research) — séparation en 4 stems
 - **Packaging** : Electron, PyInstaller (backend autonome)
 

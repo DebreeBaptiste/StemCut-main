@@ -54,13 +54,11 @@ jobs:
             --workpath "${{ github.workspace }}/build-backend" \
             --noconfirm
 
-      - name: Build frontend (Next.js)
+      - name: Build frontend (Vite)
         run: |
           cd frontend
           npm ci
           npm run build
-          cp -r .next/static .next/standalone/.next/static
-          [ -d public ] && cp -r public .next/standalone/public || true
 
       - name: Import Apple certificate
         if: env.APPLE_CERTIFICATE != ''
@@ -139,14 +137,12 @@ jobs:
       - name: Install Node dependencies
         run: npm ci
 
-      - name: Build frontend (Next.js)
+      - name: Build frontend (Vite)
         shell: bash
         run: |
           cd frontend
           npm ci
           npm run build
-          cp -r .next/static .next/standalone/.next/static
-          [ -d public ] && cp -r public .next/standalone/public || true
 
       - name: Package NSIS installer
         run: |
