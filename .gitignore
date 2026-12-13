@@ -47,3 +47,6 @@ Thumbs.db
 # Testing
 coverage/
 .pytest_cache/
+
+# macOS AppleDouble (disque exFAT)
+._*
