@@ -40,7 +40,7 @@ export interface Job {
 /** Piste → URL de streaming, dans l'ordre d'affichage (4 ou 6 pistes selon le mode). */
 export type Stems = Record<string, string>;
 
-export type SeparationModeId = "fast" | "hq" | "six";
+export type SeparationModeId = "fast" | "hq" | "six" | "studio";
 
 export interface SeparationMode {
   id: SeparationModeId;

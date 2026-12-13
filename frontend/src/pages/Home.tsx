@@ -34,12 +34,16 @@ const MODE_ICONS: Record<SeparationModeId, LucideIcon> = {
   fast: Zap,
   hq: Sparkles,
   six: Guitar,
+  studio: Mic,
 };
+const MODE_ORDER: SeparationModeId[] = ['fast', 'hq', 'studio', 'six'];
 const MODE_STORAGE_KEY = 'stemcut.separationMode';
 
 function loadSavedMode(): SeparationModeId {
   const saved = localStorage.getItem(MODE_STORAGE_KEY);
-  return saved === 'hq' || saved === 'six' ? saved : 'fast';
+  return MODE_ORDER.includes(saved as SeparationModeId)
+    ? (saved as SeparationModeId)
+    : 'fast';
 }
 
 export default function HomePage() {
@@ -206,7 +210,13 @@ export default function HomePage() {
             </div>
             <p className='text-center text-gray-500 text-sm'>{progress}%</p>
             <p className='text-center text-gray-600 text-xs mt-3'>
-              {t(mode === 'hq' ? 'processingHintHq' : 'processingHint')}
+              {t(
+                mode === 'hq'
+                  ? 'processingHintHq'
+                  : mode === 'studio'
+                    ? 'processingHintStudio'
+                    : 'processingHint',
+              )}
             </p>
           </div>
         ) : (
@@ -218,8 +228,8 @@ export default function HomePage() {
               aria-label={t('modes.title')}
             >
               <p className='text-gray-500 text-xs mb-2'>{t('modes.title')}</p>
-              <div className='grid grid-cols-3 gap-2'>
-                {(['fast', 'hq', 'six'] as const).map((id) => {
+              <div className='grid grid-cols-2 gap-2'>
+                {MODE_ORDER.map((id) => {
                   const Icon = MODE_ICONS[id];
                   const selected = mode === id;
                   const info = modes?.find((m) => m.id === id);

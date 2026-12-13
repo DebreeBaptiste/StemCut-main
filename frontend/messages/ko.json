@@ -11,6 +11,7 @@
     "processingInit": "초기화 중...",
     "processingHint": "컴퓨터 성능에 따라 1~5분 정도 걸릴 수 있습니다",
     "processingHintHq": "고품질 모드: 평소보다 약 4배의 시간이 걸립니다",
+    "processingHintStudio": "스튜디오 보컬 모드: 곡 길이의 약 3배 시간이 걸립니다",
     "dropzoneLabel": "오디오 파일을 끌어다 놓으세요",
     "dropzoneHint": "MP3, WAV, FLAC • Demucs로 처리",
     "youtubeLabel": "또는 YouTube에서 가져오기",
@@ -37,7 +38,9 @@
       "movingFiles": "파일 이동 중...",
       "finalizing": "마무리 중...",
       "done": "완료!",
-      "error": "분리에 실패했습니다"
+      "error": "분리에 실패했습니다",
+      "separatingVocals": "보컬 분리 중 (RoFormer)...",
+      "separatingInstruments": "드럼과 베이스 분리 중..."
     },
     "modes": {
       "title": "분리 모드",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6개 악기",
         "desc": "+ 기타와 피아노"
+      },
+      "studio": {
+        "name": "스튜디오 보컬",
+        "desc": "4트랙 · 가장 깨끗한 보컬"
       },
       "download": "최초 사용 시 ~{size} MB 다운로드"
     }

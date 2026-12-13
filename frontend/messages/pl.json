@@ -11,6 +11,7 @@
     "processingInit": "Inicjalizacja...",
     "processingHint": "To może potrwać od 1 do 5 minut, zależnie od komputera",
     "processingHintHq": "Tryb wysokiej jakości: licz około 4× więcej czasu niż zwykle",
+    "processingHintStudio": "Tryb wokalu studyjnego: licz około 3× długość utworu",
     "dropzoneLabel": "Przeciągnij i upuść plik audio",
     "dropzoneHint": "MP3, WAV, FLAC • Przetwarzanie przez Demucs",
     "youtubeLabel": "Albo zaimportuj z YouTube",
@@ -37,7 +38,9 @@
       "movingFiles": "Przenoszenie plików...",
       "finalizing": "Finalizowanie...",
       "done": "Gotowe!",
-      "error": "Rozdzielanie nie powiodło się"
+      "error": "Rozdzielanie nie powiodło się",
+      "separatingVocals": "Wyodrębnianie wokalu (RoFormer)...",
+      "separatingInstruments": "Rozdzielanie perkusji i basu..."
     },
     "modes": {
       "title": "Tryb rozdzielania",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 instrumentów",
         "desc": "+ gitara i pianino"
+      },
+      "studio": {
+        "name": "Wokal studyjny",
+        "desc": "4 ścieżki · najczystszy wokal"
       },
       "download": "Pierwsze użycie: pobranie ~{size} MB"
     }

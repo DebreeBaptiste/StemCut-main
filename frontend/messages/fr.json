@@ -11,6 +11,7 @@
     "processingInit": "Initialisation...",
     "processingHint": "Cela peut prendre 1 à 5 minutes selon votre machine",
     "processingHintHq": "Mode haute qualité : comptez environ 4× le temps habituel",
+    "processingHintStudio": "Mode Voix studio : comptez environ 3× la durée du morceau",
     "dropzoneLabel": "Glissez-déposez un fichier audio",
     "dropzoneHint": "MP3, WAV, FLAC • Traitement via Demucs",
     "youtubeLabel": "Ou importez depuis YouTube",
@@ -37,7 +38,9 @@
       "movingFiles": "Déplacement des fichiers...",
       "finalizing": "Finalisation...",
       "done": "Terminé !",
-      "error": "La séparation a échoué"
+      "error": "La séparation a échoué",
+      "separatingVocals": "Isolation de la voix (RoFormer)...",
+      "separatingInstruments": "Séparation de la batterie et de la basse..."
     },
     "modes": {
       "title": "Mode de séparation",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 instruments",
         "desc": "+ guitare et piano"
+      },
+      "studio": {
+        "name": "Voix studio",
+        "desc": "4 pistes · voix la plus propre"
       },
       "download": "1er usage : ~{size} Mo à télécharger"
     }

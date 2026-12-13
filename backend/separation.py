@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, Iterable, List, Optional, Protocol, Tuple
 
 from demucs_processor import DemucsEngine
+from roformer_engine import RoformerVocalsEngine
 
 ProgressCallback = Callable[..., None]
 
@@ -63,6 +64,13 @@ MODES: Dict[str, SeparationMode] = {
         id="six",
         engine=DemucsEngine("htdemucs_6s", relative_cost=1.3, download_mb=55),
         stems=("vocals", "drums", "bass", "guitar", "piano", "other"),
+    ),
+    # Voix par Mel-Band RoFormer (bien plus propre que Demucs), batterie et
+    # basse par htdemucs, « other » par différence avec le morceau.
+    "studio": SeparationMode(
+        id="studio",
+        engine=RoformerVocalsEngine(),
+        stems=RoformerVocalsEngine.stems,
     ),
 }
 
