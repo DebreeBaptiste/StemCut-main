@@ -15,7 +15,29 @@
     "youtubeLabel": "Or import from YouTube",
     "youtubeButton": "Import",
     "errorFormat": "Unsupported format. Use MP3, WAV or FLAC.",
-    "errorGeneric": "An error occurred"
+    "errorGeneric": "An error occurred",
+    "progress": {
+      "init": "Initializing...",
+      "fileReceived": "File received, starting...",
+      "youtubeDownload": "Downloading from YouTube...",
+      "separationStart": "Starting separation...",
+      "aiInit": "Loading AI modules...",
+      "modelDownload": "Downloading the Demucs model (~85 MB)...",
+      "modelDownloadError": "Model download failed: {error}",
+      "modelLoad": "Loading the Demucs model ({device})...",
+      "demucsStart": "Starting Demucs ({device})...",
+      "audioLoad": "Loading audio...",
+      "separating": "Separating stems...",
+      "cpuFallback": "Retrying on CPU...",
+      "mpsFallback": "GPU unavailable, retrying on CPU...",
+      "savingStems": "Saving stems...",
+      "compressing": "Compressing to MP3...",
+      "compressingStem": "Compressing {stem}...",
+      "movingFiles": "Moving files...",
+      "finalizing": "Finalizing...",
+      "done": "Done!",
+      "error": "Separation failed"
+    }
   },
   "mixer": {
     "stemVocals": "Vocals",

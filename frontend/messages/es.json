@@ -15,7 +15,29 @@
     "youtubeLabel": "O importa desde YouTube",
     "youtubeButton": "Importar",
     "errorFormat": "Formato no compatible. Usa MP3, WAV o FLAC.",
-    "errorGeneric": "Ocurrió un error"
+    "errorGeneric": "Ocurrió un error",
+    "progress": {
+      "init": "Inicializando...",
+      "fileReceived": "Archivo recibido, iniciando...",
+      "youtubeDownload": "Descargando desde YouTube...",
+      "separationStart": "Iniciando la separación...",
+      "aiInit": "Cargando los módulos de IA...",
+      "modelDownload": "Descargando el modelo Demucs (~85 MB)...",
+      "modelDownloadError": "Error al descargar el modelo: {error}",
+      "modelLoad": "Cargando el modelo Demucs ({device})...",
+      "demucsStart": "Iniciando Demucs ({device})...",
+      "audioLoad": "Cargando el audio...",
+      "separating": "Separando las pistas...",
+      "cpuFallback": "Reintentando en la CPU...",
+      "mpsFallback": "GPU no disponible, reintentando en la CPU...",
+      "savingStems": "Guardando las pistas...",
+      "compressing": "Comprimiendo a MP3...",
+      "compressingStem": "Comprimiendo {stem}...",
+      "movingFiles": "Moviendo los archivos...",
+      "finalizing": "Finalizando...",
+      "done": "¡Listo!",
+      "error": "La separación ha fallado"
+    }
   },
   "mixer": {
     "stemVocals": "Voz",

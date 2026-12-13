@@ -84,6 +84,10 @@ export async function getStems(jobId: string): Promise<{ stems: Stems }> {
 export interface JobStatus {
   status: "processing" | "completed" | "error";
   progress: number;
+  /** Clé d'étape traduite côté front : home.progress.<step> */
+  step?: string;
+  params?: { percent?: number; device?: string; stem?: string; error?: string };
+  /** Détail technique (erreurs) ou ancien message en clair (anciens jobs) */
   message: string;
 }
 

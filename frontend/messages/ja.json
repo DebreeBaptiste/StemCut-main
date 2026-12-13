@@ -15,7 +15,29 @@
     "youtubeLabel": "またはYouTubeからインポート",
     "youtubeButton": "インポート",
     "errorFormat": "非対応フォーマット。MP3、WAV、FLACを使用してください。",
-    "errorGeneric": "エラーが発生しました"
+    "errorGeneric": "エラーが発生しました",
+    "progress": {
+      "init": "初期化中...",
+      "fileReceived": "ファイルを受信しました。開始します...",
+      "youtubeDownload": "YouTubeからダウンロード中...",
+      "separationStart": "分離を開始しています...",
+      "aiInit": "AIモジュールを読み込み中...",
+      "modelDownload": "Demucsモデルをダウンロード中（約85 MB）...",
+      "modelDownloadError": "モデルのダウンロードに失敗しました: {error}",
+      "modelLoad": "Demucsモデルを読み込み中（{device}）...",
+      "demucsStart": "Demucsを起動中（{device}）...",
+      "audioLoad": "オーディオを読み込み中...",
+      "separating": "ステムを分離中...",
+      "cpuFallback": "CPUで再試行中...",
+      "mpsFallback": "GPUが使用できません。CPUで再試行中...",
+      "savingStems": "ステムを保存中...",
+      "compressing": "MP3に圧縮中...",
+      "compressingStem": "{stem}を圧縮中...",
+      "movingFiles": "ファイルを移動中...",
+      "finalizing": "最終処理中...",
+      "done": "完了！",
+      "error": "分離に失敗しました"
+    }
   },
   "mixer": {
     "stemVocals": "ボーカル",

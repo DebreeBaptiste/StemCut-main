@@ -137,12 +137,23 @@ def _require_job_dir(job_id: str) -> Path:
 def _write_progress(
     job_dir: Path,
     progress: int,
-    message: str = "",
+    step: str = "",
+    params: Optional[dict] = None,
     status: str = "processing",
     job_id: Optional[str] = None,
+    message: str = "",
 ):
+    """Écrit progress.json. `step` est une clé traduite par le frontend
+    (home.progress.<step>), `params` ses variables (percent, device, stem...).
+    `message` ne sert qu'au détail des erreurs."""
     data = _read_progress(job_dir)
-    data.update({"status": status, "progress": progress, "message": message})
+    data.update({
+        "status": status,
+        "progress": progress,
+        "step": step,
+        "params": params or {},
+        "message": message,
+    })
     if job_id:
         data["job_id"] = job_id
     progress_file = job_dir / "progress.json"
@@ -188,7 +199,7 @@ def _download_youtube(youtube_url: str, job_dir: Path, progress_cb=None) -> Path
             try:
                 pct = float(pct_str)
                 mapped = int(3 + pct * 0.09)  # 3% → 12% range
-                progress_cb(mapped, f"YouTube: {d.get('_percent_str', '?').strip()}")
+                progress_cb(mapped, "youtubeDownload", {"percent": round(pct)})
             except (ValueError, TypeError):
                 pass
 
@@ -250,24 +261,24 @@ def _run_job(
         file_path = saved_file_path
         log.info("Job %s started, file=%s youtube=%s", job_id, saved_file_path, youtube_url)
 
-        def on_progress(p: int, msg: str = ""):
-            _write_progress(job_dir, p, msg, job_id=job_id)
+        def on_progress(p: int, step: str = "", params: Optional[dict] = None):
+            _write_progress(job_dir, p, step, params, job_id=job_id)
 
         if youtube_url:
-            _write_progress(job_dir, 3, "Téléchargement YouTube...", job_id=job_id)
+            _write_progress(job_dir, 3, "youtubeDownload", job_id=job_id)
             file_path = _download_youtube(youtube_url, job_dir, progress_cb=on_progress)
-            _write_progress(job_dir, 12, "Démarrage de la séparation...", job_id=job_id)
+            _write_progress(job_dir, 12, "separationStart", job_id=job_id)
         else:
-            _write_progress(job_dir, 10, "Démarrage de la séparation...", job_id=job_id)
+            _write_progress(job_dir, 10, "separationStart", job_id=job_id)
 
         log.info("Job %s calling process_audio", job_id)
         process_audio(str(file_path), str(job_dir), progress_callback=on_progress)
         log.info("Job %s completed", job_id)
-        _write_progress(job_dir, 100, "Terminé !", status="completed", job_id=job_id)
+        _write_progress(job_dir, 100, "done", status="completed", job_id=job_id)
 
     except Exception as e:
         log.exception("Job %s failed: %s", job_id, e)
-        _write_progress(job_dir, 0, str(e), status="error", job_id=job_id)
+        _write_progress(job_dir, 0, "error", status="error", job_id=job_id, message=str(e))
 
 
 # ── Models ────────────────────────────────────────────────────────────────────
@@ -289,7 +300,7 @@ async def upload_audio(
     job_dir = STORAGE_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
-    _write_progress(job_dir, 0, "Initialisation...", job_id=job_id)
+    _write_progress(job_dir, 0, "init", job_id=job_id)
 
     saved_file_path: Optional[Path] = None
 
@@ -298,7 +309,7 @@ async def upload_audio(
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
         saved_file_path = file_path
-        _write_progress(job_dir, 8, "Fichier reçu, démarrage...")
+        _write_progress(job_dir, 8, "fileReceived")
     elif youtube_url:
         pass  # le téléchargement se fait dans le thread
     else:
@@ -331,9 +342,9 @@ async def get_status(job_id: str):
         for s in ["vocals", "drums", "bass", "other"]
     )
     if stems_ready:
-        return {"status": "completed", "progress": 100, "message": "Terminé !"}
+        return {"status": "completed", "progress": 100, "step": "done", "params": {}, "message": ""}
 
-    return {"status": "processing", "progress": 0, "message": ""}
+    return {"status": "processing", "progress": 0, "step": "init", "params": {}, "message": ""}
 
 
 @app.get("/api/tracks/{job_id}")

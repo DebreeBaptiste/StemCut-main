@@ -14,13 +14,31 @@ import {
   Download,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import { uploadFile, importYoutube, getStatus } from '@/lib/api';
+import { uploadFile, importYoutube, getStatus, type JobStatus } from '@/lib/api';
 
 type State = 'idle' | 'processing';
 
 export default function HomePage() {
   const navigate = useNavigate();
   const t = useTranslations('home');
+  const tMixer = useTranslations('mixer');
+
+  // Le backend envoie une clé d'étape + paramètres, traduits ici.
+  const formatStep = useCallback(
+    (data: JobStatus): string => {
+      const key = `progress.${data.step}`;
+      if (!data.step || !t.has(key)) return data.message ?? '';
+      const { percent, device, stem, error } = data.params ?? {};
+      const stemKey = stem ? `stem${stem[0].toUpperCase()}${stem.slice(1)}` : '';
+      const text = t(key, {
+        device: device?.toUpperCase() ?? '',
+        stem: stemKey && tMixer.has(stemKey) ? tMixer(stemKey) : (stem ?? ''),
+        error: error ?? '',
+      });
+      return percent != null ? `${text} ${percent}%` : text;
+    },
+    [t, tMixer],
+  );
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [state, setState] = useState<State>('idle');
   const [progress, setProgress] = useState(0);
@@ -44,14 +62,18 @@ export default function HomePage() {
             const data = await getStatus(job_id);
 
             setProgress(data.progress ?? 0);
-            setProgressMsg(data.message ?? '');
+            setProgressMsg(formatStep(data));
 
             if (data.status === 'completed') {
               navigate(`/mixer/${job_id}`);
             } else if (data.status === 'error') {
               setState('idle');
               setProgress(0);
-              setError(data.message || t('errorGeneric'));
+              setError(
+                data.message
+                  ? `${t('progress.error')}: ${data.message}`
+                  : t('errorGeneric'),
+              );
             } else {
               setTimeout(pollStatus, 1000);
             }
@@ -69,7 +91,7 @@ export default function HomePage() {
         );
       }
     },
-    [navigate, t],
+    [navigate, t, formatStep],
   );
 
   const handleFile = useCallback(

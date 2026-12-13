@@ -15,7 +15,29 @@
     "youtubeLabel": "Oder von YouTube importieren",
     "youtubeButton": "Importieren",
     "errorFormat": "Format nicht unterstützt. Verwende MP3, WAV oder FLAC.",
-    "errorGeneric": "Ein Fehler ist aufgetreten"
+    "errorGeneric": "Ein Fehler ist aufgetreten",
+    "progress": {
+      "init": "Initialisierung...",
+      "fileReceived": "Datei empfangen, Start...",
+      "youtubeDownload": "Download von YouTube...",
+      "separationStart": "Trennung wird gestartet...",
+      "aiInit": "KI-Module werden geladen...",
+      "modelDownload": "Demucs-Modell wird heruntergeladen (~85 MB)...",
+      "modelDownloadError": "Download des Modells fehlgeschlagen: {error}",
+      "modelLoad": "Demucs-Modell wird geladen ({device})...",
+      "demucsStart": "Demucs wird gestartet ({device})...",
+      "audioLoad": "Audio wird geladen...",
+      "separating": "Spuren werden getrennt...",
+      "cpuFallback": "Neuer Versuch auf der CPU...",
+      "mpsFallback": "GPU nicht verfügbar, neuer Versuch auf der CPU...",
+      "savingStems": "Spuren werden gespeichert...",
+      "compressing": "Komprimierung zu MP3...",
+      "compressingStem": "Komprimierung: {stem}...",
+      "movingFiles": "Dateien werden verschoben...",
+      "finalizing": "Abschluss...",
+      "done": "Fertig!",
+      "error": "Die Trennung ist fehlgeschlagen"
+    }
   },
   "mixer": {
     "stemVocals": "Gesang",

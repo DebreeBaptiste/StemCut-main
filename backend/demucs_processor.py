@@ -18,6 +18,10 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+# progress_callback(pourcentage, clé d'étape, paramètres) : la clé est traduite
+# côté frontend (messages/*.json → home.progress.<clé>), voir main._write_progress.
+ProgressCallback = Callable[..., None]
+
 from pydub import AudioSegment
 
 
@@ -100,30 +104,30 @@ def _heartbeat(
     progress_callback: Callable,
     start_pct: int,
     max_pct: int,
-    msg: str,
+    step: str,
 ):
     """Updates progress with a slowly increasing percentage while a step is running."""
     pct = start_pct
     while not stop_event.wait(10):
         pct = min(pct + 1, max_pct)
-        progress_callback(pct, f"{msg} {pct}%")
+        progress_callback(pct, step, {"percent": pct})
 
 
 def _process_via_api(
     input_path: str,
     output_dir: str,
-    progress_callback: Optional[Callable[[int, str], None]] = None,
+    progress_callback: Optional[ProgressCallback] = None,
 ) -> None:
     """Production path: Demucs Python API (no subprocess). Used when frozen."""
     if progress_callback:
-        progress_callback(11, "Initialisation des modules IA...")
+        progress_callback(11, "aiInit")
 
     # Heartbeat during torch import (can take 30-60s in frozen binary)
     stop_init = threading.Event()
     if progress_callback:
         t = threading.Thread(
             target=_heartbeat,
-            args=(stop_init, progress_callback, 11, 19, "Initialisation des modules IA..."),
+            args=(stop_init, progress_callback, 11, 19, "aiInit"),
             daemon=True,
         )
         t.start()
@@ -152,12 +156,12 @@ def _process_via_api(
 
     if not _model_is_cached():
         if progress_callback:
-            progress_callback(13, "Téléchargement du modèle Demucs (~85 Mo)...")
+            progress_callback(13, "modelDownload")
         stop_dl = threading.Event()
         if progress_callback:
             t2 = threading.Thread(
                 target=_heartbeat,
-                args=(stop_dl, progress_callback, 13, 24, "Téléchargement du modèle (~85 Mo)..."),
+                args=(stop_dl, progress_callback, 13, 24, "modelDownload"),
                 daemon=True,
             )
             t2.start()
@@ -166,20 +170,20 @@ def _process_via_api(
         except Exception as e:
             stop_dl.set()
             if progress_callback:
-                progress_callback(13, f"Erreur téléchargement: {str(e)[:50]}...")
+                progress_callback(13, "modelDownloadError", {"error": str(e)[:80]})
             raise
         finally:
             stop_dl.set()
     else:
         if progress_callback:
-            progress_callback(15, f"Chargement du modèle Demucs ({device})...")
+            progress_callback(15, "modelLoad", {"device": device})
         model = get_model('htdemucs')
     model.eval()
     if device != 'cpu':
         model.to(device)
 
     if progress_callback:
-        progress_callback(20, "Chargement audio...")
+        progress_callback(20, "audioLoad")
 
     wav = _load_audio_no_ffprobe(input_path, model.samplerate, model.audio_channels)
     wav = wav.unsqueeze(0)  # add batch dimension: (1, channels, samples)
@@ -187,7 +191,7 @@ def _process_via_api(
         wav = wav.to(device)
 
     if progress_callback:
-        progress_callback(25, "Séparation des stems...")
+        progress_callback(25, "separating")
 
     if device == 'mps':
         os.environ['PYTORCH_ENABLE_MPS_FALLBACK'] = '1'
@@ -200,7 +204,7 @@ def _process_via_api(
             while not stop_infer.wait(8):
                 elapsed = int(time.time() - _t0)
                 pct = min(26 + elapsed // 6, 79)
-                progress_callback(pct, f"Séparation en cours... {pct}%")
+                progress_callback(pct, "separating", {"percent": pct})
 
         threading.Thread(target=_infer_heartbeat, daemon=True).start()
 
@@ -210,7 +214,7 @@ def _process_via_api(
     except Exception as e:
         if device != 'cpu':
             if progress_callback:
-                progress_callback(25, "Reprise sur CPU...")
+                progress_callback(25, "cpuFallback")
             model.to('cpu')
             wav = wav.to('cpu')
             with torch.no_grad():
@@ -223,7 +227,7 @@ def _process_via_api(
     sources = sources[0]  # remove batch dim: (n_sources, channels, samples)
 
     if progress_callback:
-        progress_callback(82, "Sauvegarde des stems...")
+        progress_callback(82, "savingStems")
 
     out = Path(output_dir)
     for stem, source in zip(model.sources, sources):
@@ -231,30 +235,30 @@ def _process_via_api(
         save_audio(source.cpu(), str(stem_path), samplerate=model.samplerate)
 
     if progress_callback:
-        progress_callback(85, "Compression MP3...")
+        progress_callback(85, "compressing")
 
     for i, stem in enumerate(model.sources):
         if progress_callback:
-            progress_callback(85 + i * 3, f"Compression {stem}...")
+            progress_callback(85 + i * 3, "compressingStem", {"stem": stem})
         _compress_stem_to_mp3(out / f"{stem}.wav")
 
     shutil.rmtree(out / "htdemucs", ignore_errors=True)
 
     if progress_callback:
-        progress_callback(98, "Finalisation...")
+        progress_callback(98, "finalizing")
 
 
 def _process_via_subprocess(
     input_path: str,
     output_dir: str,
-    progress_callback: Optional[Callable[[int, str], None]] = None,
+    progress_callback: Optional[ProgressCallback] = None,
 ) -> None:
     """Dev path: spawns `python -m demucs` subprocess for live tqdm output."""
     python_executable = sys.executable
     device = _get_best_device()
 
     if progress_callback:
-        progress_callback(15, f"Démarrage Demucs ({device})...")
+        progress_callback(15, "demucsStart", {"device": device})
 
     def run_demucs(dev: str) -> tuple:
         cmd = [
@@ -287,7 +291,7 @@ def _process_via_subprocess(
             if match and progress_callback:
                 pct = int(match.group(1))
                 mapped = 15 + int(pct * 0.65)
-                progress_callback(mapped, f"Séparation des stems... {pct}%")
+                progress_callback(mapped, "separating", {"percent": pct})
 
         process.wait()
         return process.returncode, "\n".join(all_lines[-30:])
@@ -296,14 +300,14 @@ def _process_via_subprocess(
 
     if returncode != 0 and device == "mps":
         if progress_callback:
-            progress_callback(15, "MPS indisponible, reprise sur CPU...")
+            progress_callback(15, "mpsFallback")
         returncode, demucs_log = run_demucs("cpu")
 
     if returncode != 0:
         raise Exception(f"Demucs a échoué (code {returncode}): {demucs_log}")
 
     if progress_callback:
-        progress_callback(82, "Déplacement des fichiers...")
+        progress_callback(82, "movingFiles")
 
     input_name = Path(input_path).stem
     demucs_output = Path(output_dir) / "htdemucs" / input_name
@@ -322,19 +326,19 @@ def _process_via_subprocess(
             raise Exception(f"Stem {stem} introuvable dans la sortie Demucs")
 
         if progress_callback:
-            progress_callback(85 + i * 3, f"Compression {stem}...")
+            progress_callback(85 + i * 3, "compressingStem", {"stem": stem})
         _compress_stem_to_mp3(dst)
 
     shutil.rmtree(Path(output_dir) / "htdemucs", ignore_errors=True)
 
     if progress_callback:
-        progress_callback(98, "Finalisation...")
+        progress_callback(98, "finalizing")
 
 
 def process_audio(
     input_path: str,
     output_dir: str,
-    progress_callback: Optional[Callable[[int, str], None]] = None,
+    progress_callback: Optional[ProgressCallback] = None,
 ):
     """Traite un fichier audio avec Demucs et compresse les stems en MP3."""
     if _is_frozen():
