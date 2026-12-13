@@ -1,5 +1,6 @@
-// En production Electron, Next.js standalone ne proxifie pas /api/* → port 8000
-// On détecte si on est dans Electron via la variable d'env injectée par electron/main.js
+// Dans Electron (prod : app://stemcut, dev : serveur Vite), on appelle le backend
+// directement sur :8000 (CORS autorisé). window.__ELECTRON__ est posé par preload.js.
+// Hors Electron (navigateur), /api/* passe par le proxy Vite.
 const API_BASE =
   typeof window !== "undefined" &&
   (window as unknown as Record<string, unknown>).__ELECTRON__
@@ -68,7 +69,16 @@ export async function importYoutube(url: string): Promise<{ job_id: string }> {
 export async function getStems(jobId: string): Promise<{ stems: Stems }> {
   const res = await fetch(`${API_BASE}/api/tracks/${jobId}`);
   if (!res.ok) throw new Error(await res.text());
-  return res.json();
+  const data: { stems: Stems } = await res.json();
+  // Le backend renvoie des chemins relatifs (/api/stream/...). Dans Electron la
+  // page est servie depuis app://stemcut : il faut les préfixer par le backend.
+  const stems = Object.fromEntries(
+    Object.entries(data.stems).map(([k, p]) => [
+      k,
+      p.startsWith("/") ? `${API_BASE}${p}` : p,
+    ]),
+  ) as unknown as Stems;
+  return { stems };
 }
 
 export async function getBpm(
