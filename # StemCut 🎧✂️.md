@@ -64,8 +64,6 @@ Typical use cases:
 - Local project/session saving
 - Waveform visualization (WaveSurfer.js)
 - Playback speed control (slow down)
-- Note detection for bass/guitar
-- MIDI export (experimental)
 
 ---
 
@@ -153,8 +151,6 @@ No sharing of generated files
 
 🎓 Roadmap
 V2
-
-Note detection for bass/guitar
 
 Slow down playback
 

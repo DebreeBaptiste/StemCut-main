@@ -1,10 +1,11 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Dict, Literal, Optional, List
 import sys
 import uuid
+import hmac
 import os
 import shutil
 import json
@@ -74,13 +75,40 @@ def _setup_ffmpeg() -> str:
 
 _FFMPEG_DIR = _setup_ffmpeg()
 
-from demucs_processor import process_audio
+from key_detection import detect_key, ALGORITHM_VERSION as KEY_ALGORITHM_VERSION
+from transpose import stem_files as transposed_stem_files, MAX_SEMITONES
+from separation import MODES, DEFAULT_MODE, DEFAULT_STEMS, get_mode, sort_stems
 from export_mixer import create_mix
 from daw_exporter import create_daw_export
 from audio_io import load_audio
 
 app = FastAPI(title="StemCut API")
 
+# ── Authentification locale ───────────────────────────────────────────────────
+# Electron génère un jeton aléatoire à chaque lancement et le transmet via
+# STEMCUT_TOKEN : seule la fenêtre StemCut peut alors appeler l'API, pas un
+# autre processus ou une page web locale. Sans STEMCUT_TOKEN (mode navigateur,
+# launcher.sh), l'API reste ouverte comme avant.
+# Le jeton est accepté en en-tête X-StemCut-Token, ou en paramètre ?token= pour
+# les URL chargées directement par <audio>/wavesurfer (pas d'en-têtes possibles).
+_API_TOKEN = os.environ.get("STEMCUT_TOKEN") or None
+
+
+@app.middleware("http")
+async def _require_token(request, call_next):
+    if (
+        _API_TOKEN
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api/")
+    ):
+        supplied = request.headers.get("x-stemcut-token") or request.query_params.get("token") or ""
+        if not hmac.compare_digest(supplied.encode(), _API_TOKEN.encode()):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
+# Ajouté après le middleware d'authentification → il l'enveloppe : les
+# préflights CORS et les réponses 401 gardent leurs en-têtes CORS.
 app.add_middleware(
     CORSMiddleware,
     # app://stemcut : frontend packagé dans Electron
@@ -134,6 +162,29 @@ def _require_job_dir(job_id: str) -> Path:
     return job_dir
 
 
+# progress.json est lu et réécrit par plusieurs threads (job, heartbeat de
+# progression, requêtes renommer/favori) : on sérialise les mises à jour et on
+# écrit via un fichier temporaire, pour ne jamais lire un fichier à moitié écrit
+# (qui ferait perdre mode, pistes, nom… à l'écriture suivante).
+_progress_lock = threading.RLock()
+
+
+def _save_progress(job_dir: Path, data: dict) -> None:
+    progress_file = job_dir / "progress.json"
+    tmp = progress_file.with_name(f"progress.{threading.get_ident()}.tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    os.replace(tmp, progress_file)
+
+
+def _update_progress(job_dir: Path, fields: dict) -> dict:
+    with _progress_lock:
+        data = _read_progress(job_dir)
+        data.update(fields)
+        _save_progress(job_dir, data)
+        return data
+
+
 def _write_progress(
     job_dir: Path,
     progress: int,
@@ -146,29 +197,40 @@ def _write_progress(
     """Écrit progress.json. `step` est une clé traduite par le frontend
     (home.progress.<step>), `params` ses variables (percent, device, stem...).
     `message` ne sert qu'au détail des erreurs."""
-    data = _read_progress(job_dir)
-    data.update({
+    fields = {
         "status": status,
         "progress": progress,
         "step": step,
         "params": params or {},
         "message": message,
-    })
+    }
     if job_id:
-        data["job_id"] = job_id
-    progress_file = job_dir / "progress.json"
-    with open(progress_file, "w", encoding="utf-8") as f:
-        json.dump(data, f)
+        fields["job_id"] = job_id
+    _update_progress(job_dir, fields)
 
 
 def _ensure_job_id_metadata(job_dir: Path, job_id: str) -> None:
-    data = _read_progress(job_dir)
-    if data.get("job_id") == job_id:
+    if _read_progress(job_dir).get("job_id") == job_id:
         return
-    data["job_id"] = job_id
-    progress_file = job_dir / "progress.json"
-    with open(progress_file, "w", encoding="utf-8") as f:
-        json.dump(data, f)
+    _update_progress(job_dir, {"job_id": job_id})
+
+
+def _job_stems(job_dir: Path) -> List[str]:
+    """Pistes du job : enregistrées dans progress.json depuis les modes de
+    séparation, 4 pistes Demucs pour les jobs plus anciens."""
+    stems = _read_progress(job_dir).get("stems")
+    return list(stems) if stems else list(DEFAULT_STEMS)
+
+
+def _stems_ready(job_dir: Path) -> bool:
+    return all(
+        (job_dir / f"{s}.mp3").exists() or (job_dir / f"{s}.wav").exists()
+        for s in _job_stems(job_dir)
+    )
+
+
+def _set_job_metadata(job_dir: Path, **fields) -> None:
+    _update_progress(job_dir, fields)
 
 
 # ── Background job ────────────────────────────────────────────────────────────
@@ -255,11 +317,13 @@ def _run_job(
     job_dir: Path,
     saved_file_path: Optional[Path],
     youtube_url: Optional[str],
+    mode_id: str = DEFAULT_MODE,
 ):
-    """Thread de traitement : téléchargement optionnel + Demucs."""
+    """Thread de traitement : téléchargement optionnel + séparation."""
     try:
         file_path = saved_file_path
-        log.info("Job %s started, file=%s youtube=%s", job_id, saved_file_path, youtube_url)
+        mode = get_mode(mode_id)
+        log.info("Job %s started, file=%s youtube=%s mode=%s", job_id, saved_file_path, youtube_url, mode.id)
 
         def on_progress(p: int, step: str = "", params: Optional[dict] = None):
             _write_progress(job_dir, p, step, params, job_id=job_id)
@@ -271,9 +335,10 @@ def _run_job(
         else:
             _write_progress(job_dir, 10, "separationStart", job_id=job_id)
 
-        log.info("Job %s calling process_audio", job_id)
-        process_audio(str(file_path), str(job_dir), progress_callback=on_progress)
-        log.info("Job %s completed", job_id)
+        log.info("Job %s separating with mode %s", job_id, mode.id)
+        stems = mode.engine.separate(str(file_path), str(job_dir), progress_callback=on_progress)
+        _set_job_metadata(job_dir, stems=sort_stems(stems))
+        log.info("Job %s completed (%s)", job_id, ", ".join(stems))
         _write_progress(job_dir, 100, "done", status="completed", job_id=job_id)
 
     except Exception as e:
@@ -283,9 +348,39 @@ def _run_job(
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
+# Volume max du Mixer (200 %) rapporté au niveau par défaut (70 %), avec marge.
+MAX_EXPORT_GAIN = 4.0
+
+
 class ExportRequest(BaseModel):
     job_id: str
+    # Gain linéaire par piste (1 = niveau d'origine, 0 = exclue), mute et
+    # solo déjà appliqués. Absent : ancien format, toutes les pistes à 1 sauf
+    # celles de muted_stems.
+    gains: Optional[Dict[str, float]] = None
     muted_stems: List[str] = []
+    semitones: int = 0
+    format: Literal["mp3", "wav"] = "mp3"
+
+
+class TransposeRequest(BaseModel):
+    job_id: str
+    semitones: int
+
+
+async def _job_stem_files(job_dir: Path, semitones: int) -> dict:
+    """Fichier de chaque piste du job, transposée si besoin (rendu au premier
+    appel, puis en cache dans le dossier du job)."""
+    if not -MAX_SEMITONES <= semitones <= MAX_SEMITONES:
+        raise HTTPException(status_code=400, detail=f"semitones must be within ±{MAX_SEMITONES}")
+    import asyncio
+    loop = asyncio.get_running_loop()
+    try:
+        return await loop.run_in_executor(
+            None, transposed_stem_files, job_dir, _job_stems(job_dir), semitones
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -294,13 +389,17 @@ class ExportRequest(BaseModel):
 async def upload_audio(
     file: Optional[UploadFile] = File(None),
     youtube_url: Optional[str] = Form(None),
+    mode: str = Form(DEFAULT_MODE),
 ):
     """Reçoit un fichier audio ou une URL YouTube et démarre la séparation en arrière-plan."""
+    if mode not in MODES:
+        raise HTTPException(status_code=400, detail=f"Unknown mode: {mode}")
     job_id = str(uuid.uuid4())
     job_dir = STORAGE_DIR / job_id
     job_dir.mkdir(parents=True, exist_ok=True)
 
     _write_progress(job_dir, 0, "init", job_id=job_id)
+    _set_job_metadata(job_dir, mode=mode, stems=list(MODES[mode].stems))
 
     saved_file_path: Optional[Path] = None
 
@@ -318,7 +417,7 @@ async def upload_audio(
 
     thread = threading.Thread(
         target=_run_job,
-        args=(job_id, job_dir, saved_file_path, youtube_url),
+        args=(job_id, job_dir, saved_file_path, youtube_url, mode),
         daemon=True,
     )
     thread.start()
@@ -337,11 +436,7 @@ async def get_status(job_id: str):
             return json.load(f)
 
     # Fallback si pas encore de fichier progress
-    stems_ready = all(
-        (job_dir / f"{s}.mp3").exists() or (job_dir / f"{s}.wav").exists()
-        for s in ["vocals", "drums", "bass", "other"]
-    )
-    if stems_ready:
+    if _stems_ready(job_dir):
         return {"status": "completed", "progress": 100, "step": "done", "params": {}, "message": ""}
 
     return {"status": "processing", "progress": 0, "step": "init", "params": {}, "message": ""}
@@ -349,13 +444,12 @@ async def get_status(job_id: str):
 
 @app.get("/api/tracks/{job_id}")
 async def get_tracks(job_id: str):
-    """Récupère les URLs des 4 stems."""
+    """Récupère les URLs des pistes du job, dans l'ordre d'affichage."""
     job_dir = _require_job_dir(job_id)
 
-    stem_names = ["vocals", "drums", "bass", "other"]
     stems = {}
 
-    for stem in stem_names:
+    for stem in _job_stems(job_dir):
         mp3_path = job_dir / f"{stem}.mp3"
         wav_path = job_dir / f"{stem}.wav"
 
@@ -366,7 +460,8 @@ async def get_tracks(job_id: str):
         else:
             raise HTTPException(status_code=404, detail=f"Stem {stem} not found")
 
-    return {"stems": stems}
+    mode = _read_progress(job_dir).get("mode") or DEFAULT_MODE
+    return {"stems": stems, "mode": mode}
 
 
 @app.get("/api/stream/{job_id}/{filename}")
@@ -390,32 +485,56 @@ async def stream_audio(job_id: str, filename: str):
 
 @app.post("/api/export")
 async def export_mix(request: ExportRequest):
-    """Génère un mix personnalisé selon les stems mutés."""
+    """Génère le mix réglé dans le Mixer (volumes, mute, solo)."""
     job_dir = _require_job_dir(request.job_id)
 
     try:
-        output_path = create_mix(str(job_dir), request.muted_stems)
+        files = await _job_stem_files(job_dir, request.semitones)
+        if request.gains is not None:
+            gains = request.gains
+        else:
+            gains = {s: 0.0 if s in request.muted_stems else 1.0 for s in files}
+        if any(not 0 <= g <= MAX_EXPORT_GAIN for g in gains.values()):
+            raise HTTPException(
+                status_code=400,
+                detail=f"gains must be within 0..{MAX_EXPORT_GAIN}",
+            )
+        import asyncio
+        output_path = await asyncio.get_running_loop().run_in_executor(
+            None, create_mix, str(job_dir), files, gains, request.format
+        )
+        suffix = "" if request.semitones == 0 else f"_{request.semitones:+d}st"
         return FileResponse(
             output_path,
-            media_type="audio/mpeg",
-            filename=f"stemcut_mix_{request.job_id}.mp3",
+            media_type="audio/mpeg" if request.format == "mp3" else "audio/wav",
+            filename=f"stemcut_mix_{request.job_id}{suffix}.{request.format}",
         )
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
 
 @app.get("/api/export/daw/{job_id}")
-async def export_daw_pack(job_id: str):
+async def export_daw_pack(job_id: str, semitones: int = 0):
     """Génère un pack ZIP prêt à importer dans un DAW."""
     job_dir = _require_job_dir(job_id)
 
     try:
-        output_path = create_daw_export(str(job_dir), job_id)
+        files = await _job_stem_files(job_dir, semitones)
+        output_path = create_daw_export(str(job_dir), job_id, files, semitones)
         return FileResponse(
             output_path,
             media_type="application/zip",
-            filename=f"stemcut_daw_{job_id[:8]}.zip",
+            filename=(
+                f"stemcut_daw_{job_id[:8]}.zip" if semitones == 0
+                else f"stemcut_daw_{job_id[:8]}_{semitones:+d}st.zip"
+            ),
         )
+    except HTTPException:
+        raise
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -464,6 +583,81 @@ async def get_bpm(job_id: str):
     return result
 
 
+@app.get("/api/modes")
+async def list_modes():
+    """Modes de séparation disponibles, avec l'état du cache de leur modèle."""
+    return {
+        "default": DEFAULT_MODE,
+        "modes": [
+            {
+                "id": m.id,
+                "stems": list(m.stems),
+                "cached": m.engine.is_ready(),
+                "download_mb": m.engine.download_mb,
+            }
+            for m in MODES.values()
+        ],
+    }
+
+
+@app.post("/api/transpose")
+async def transpose(request: TransposeRequest):
+    """URLs des pistes transposées de `semitones` demi-tons (batterie inchangée).
+    Le premier rendu prend quelques secondes, les suivants sont en cache."""
+    job_dir = _require_job_dir(request.job_id)
+    try:
+        files = await _job_stem_files(job_dir, request.semitones)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("Transpose failed for %s", request.job_id)
+        raise HTTPException(status_code=500, detail=f"Transpose failed: {e}")
+    return {
+        "semitones": request.semitones,
+        "stems": {s: f"/api/stream/{request.job_id}/{p.name}" for s, p in files.items()},
+    }
+
+
+@app.get("/api/key/{job_id}")
+async def get_key(job_id: str):
+    """Détecte la tonalité d'un job (résultat mis en cache dans key.json)."""
+    job_dir = _require_job_dir(job_id)
+
+    key_file = job_dir / "key.json"
+    if key_file.exists():
+        try:
+            with open(key_file) as f:
+                cached = json.load(f)
+            if cached.get("version") == KEY_ALGORITHM_VERSION:
+                return cached
+        except Exception:
+            pass  # cache illisible ou ancien algorithme : on recalcule
+
+    audio_path = next(
+        (job_dir / n for n in ("original.mp3", "original.wav", "original.flac", "original.m4a")
+         if (job_dir / n).exists()),
+        None,
+    )
+    if audio_path is None:
+        raise HTTPException(status_code=404, detail="Audio file not found")
+
+    import asyncio
+    import concurrent.futures
+
+    loop = asyncio.get_running_loop()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            result = await loop.run_in_executor(pool, detect_key, str(audio_path))
+    except Exception as e:
+        log.exception("Key detection failed for %s", job_id)
+        raise HTTPException(status_code=500, detail=f"Key detection failed: {e}")
+
+    with open(key_file, "w") as f:
+        json.dump(result, f)
+
+    return result
+
+
 @app.get("/api/jobs")
 async def list_jobs():
     """Liste tous les jobs avec leurs métadonnées."""
@@ -486,7 +680,7 @@ async def list_jobs():
         has_valid_id = bool(_UUID_RE.match(stored_job_id) or _UUID_RE.match(job_dir.name))
         has_stem_files = any(
             (job_dir / f"{s}.mp3").exists() or (job_dir / f"{s}.wav").exists()
-            for s in ["vocals", "drums", "bass", "other"]
+            for s in _job_stems(job_dir)
         )
         has_original = bool(list(job_dir.glob("original.*")))
         if not (has_valid_id or has_stem_files or has_original):
@@ -501,10 +695,7 @@ async def list_jobs():
             candidates = list(job_dir.glob("original.*"))
             original_file = candidates[0] if candidates else None
 
-        stems_ready = all(
-            (job_dir / f"{s}.mp3").exists() or (job_dir / f"{s}.wav").exists()
-            for s in ["vocals", "drums", "bass", "other"]
-        )
+        stems_ready = _stems_ready(job_dir)
 
         created_at = job_dir.stat().st_ctime
         try:
@@ -525,10 +716,10 @@ async def list_jobs():
             try:
                 audio = load_audio(original_file)
                 duration_s = round(len(audio) / 1000)
-                data["duration_s"] = duration_s
-                data.setdefault("job_id", job_id)
-                with open(progress_file, "w", encoding="utf-8") as f:
-                    json.dump(data, f)
+                _update_progress(job_dir, {
+                    "duration_s": duration_s,
+                    "job_id": data.get("job_id") or job_id,
+                })
             except Exception:
                 pass
 
@@ -542,6 +733,7 @@ async def list_jobs():
             "name": name,
             "favorite": favorite,
             "duration_s": duration_s,
+            "mode": data.get("mode") or DEFAULT_MODE,
         })
 
     jobs.sort(key=lambda x: x["created_at"], reverse=True)
@@ -561,13 +753,8 @@ async def set_job_favorite(job_id: str, body: FavoriteRequest):
     """Met à jour le statut favori d'un job."""
     job_dir = _require_job_dir(job_id)
 
-    progress_file = job_dir / "progress.json"
-    data: dict = _read_progress(job_dir)
-
-    data["favorite"] = body.favorite
-    data.setdefault("job_id", job_id)
-    with open(progress_file, "w", encoding="utf-8") as f:
-        json.dump(data, f)
+    stored_id = _read_progress(job_dir).get("job_id") or job_id
+    _update_progress(job_dir, {"favorite": body.favorite, "job_id": stored_id})
 
     return {"job_id": job_id, "favorite": body.favorite}
 
@@ -577,13 +764,8 @@ async def rename_job(job_id: str, body: RenameRequest):
     """Met à jour le nom personnalisé d'un job."""
     job_dir = _require_job_dir(job_id)
 
-    progress_file = job_dir / "progress.json"
-    data: dict = _read_progress(job_dir)
-
-    data["name"] = body.name.strip()
-    data.setdefault("job_id", job_id)
-    with open(progress_file, "w", encoding="utf-8") as f:
-        json.dump(data, f)
+    stored_id = _read_progress(job_dir).get("job_id") or job_id
+    data = _update_progress(job_dir, {"name": body.name.strip(), "job_id": stored_id})
 
     return {"job_id": job_id, "name": data["name"]}
 

@@ -9,6 +9,7 @@ import {
   Repeat,
   Timer,
   FolderArchive,
+  Music,
 } from "lucide-react";
 import WaveTrack, { type WaveTrackHandle } from "@/components/WaveTrack";
 import {
@@ -16,18 +17,59 @@ import {
   exportMix,
   exportDawPack,
   getBpm,
+  getKey,
+  transposeStems,
+  MAX_SEMITONES,
+  type ExportFormat,
+  type MusicKey,
   type Stems,
 } from "@/lib/api";
+import { formatKey } from "@/lib/musicKey";
+import { useLocaleContext } from "@/lib/locale";
 import { useMetronome } from "@/hooks/useMetronome";
 
-const STEMS = [
-  { key: "vocals", color: "#f97316" },
-  { key: "drums", color: "#3b82f6" },
-  { key: "bass", color: "#22c55e" },
-  { key: "other", color: "#8b5cf6" },
-] as const;
+// Les pistes dépendent du mode de séparation du job (4 ou 6) : la liste vient
+// du backend (getStems), dans l'ordre d'affichage.
+const STEM_COLORS: Record<string, string> = {
+  vocals: "#f97316",
+  drums: "#3b82f6",
+  bass: "#22c55e",
+  guitar: "#eab308",
+  piano: "#ec4899",
+  other: "#8b5cf6",
+};
+const FALLBACK_COLOR = "#6b7280";
+const DEFAULT_VOLUME = 0.7;
 
-type StemKey = (typeof STEMS)[number]["key"];
+type StemKey = string;
+
+// Préréglages : pistes gardées audibles (les autres sont mutées, le solo est
+// remis à zéro). Un préréglage n'apparaît que si ses pistes existent.
+type PresetId = "all" | "karaoke" | "acapella" | "noDrums" | "noBass" | "rhythm";
+const PRESETS: {
+  id: PresetId;
+  requires: StemKey[];
+  keep: (key: StemKey) => boolean;
+}[] = [
+  { id: "all", requires: [], keep: () => true },
+  { id: "karaoke", requires: ["vocals"], keep: (k) => k !== "vocals" },
+  { id: "acapella", requires: ["vocals"], keep: (k) => k === "vocals" },
+  { id: "noDrums", requires: ["drums"], keep: (k) => k !== "drums" },
+  { id: "noBass", requires: ["bass"], keep: (k) => k !== "bass" },
+  { id: "rhythm", requires: ["drums", "bass"], keep: (k) => k === "drums" || k === "bass" },
+];
+
+const EXPORT_FORMATS: ExportFormat[] = ["mp3", "wav"];
+const EXPORT_FORMAT_STORAGE_KEY = "stemcut.exportFormat";
+
+function loadExportFormat(): ExportFormat {
+  try {
+    const v = localStorage.getItem(EXPORT_FORMAT_STORAGE_KEY);
+    return v === "wav" ? "wav" : "mp3";
+  } catch {
+    return "mp3";
+  }
+}
 
 function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -40,14 +82,16 @@ export default function MixerPage() {
   const navigate = useNavigate();
   const t = useTranslations("mixer");
 
-  const stemLabels: Record<StemKey, string> = {
-    vocals: t("stemVocals"),
-    drums: t("stemDrums"),
-    bass: t("stemBass"),
-    other: t("stemOther"),
+  const stemLabel = (key: StemKey): string => {
+    const msgKey = `stem${key[0].toUpperCase()}${key.slice(1)}`;
+    return t.has(msgKey) ? t(msgKey) : key;
   };
 
   const [stems, setStems] = useState<Stems | null>(null);
+  const stemKeys: StemKey[] = stems ? Object.keys(stems) : [];
+  // Pour les callbacks mémorisés (deps vides) qui parcourent les pistes.
+  const stemKeysRef = useRef<StemKey[]>([]);
+  stemKeysRef.current = stemKeys;
   const [loadError, setLoadError] = useState("");
 
   const waveRefs = useRef<Partial<Record<StemKey, WaveTrackHandle>>>({});
@@ -58,25 +102,21 @@ export default function MixerPage() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
-  const [muted, setMuted] = useState<Record<StemKey, boolean>>({
-    vocals: false,
-    drums: false,
-    bass: false,
-    other: false,
-  });
-  const [solo, setSolo] = useState<Record<StemKey, boolean>>({
-    vocals: false,
-    drums: false,
-    bass: false,
-    other: false,
-  });
-  const [volumes, setVolumes] = useState<Record<StemKey, number>>({
-    vocals: 0.7,
-    drums: 0.7,
-    bass: 0.7,
-    other: 0.7,
-  });
+  // Valeurs absentes = non muté / pas solo / volume par défaut.
+  const [muted, setMuted] = useState<Record<StemKey, boolean>>({});
+  const [solo, setSolo] = useState<Record<StemKey, boolean>>({});
+  const [volumes, setVolumes] = useState<Record<StemKey, number>>({});
   const [exporting, setExporting] = useState(false);
+  const [exportFormat, setExportFormatState] =
+    useState<ExportFormat>(loadExportFormat);
+  const setExportFormat = (f: ExportFormat) => {
+    setExportFormatState(f);
+    try {
+      localStorage.setItem(EXPORT_FORMAT_STORAGE_KEY, f);
+    } catch {
+      /* stockage indisponible : le choix vaut pour la session */
+    }
+  };
   const [exportingDaw, setExportingDaw] = useState(false);
   const [toasts, setToasts] = useState<
     { id: number; type: "success" | "error"; message: string }[]
@@ -96,6 +136,20 @@ export default function MixerPage() {
   const [bpm, setBpm] = useState<number | null>(null);
   const [firstBeat, setFirstBeat] = useState(0);
   const [bpmLoading, setBpmLoading] = useState(false);
+  const [musicKey, setMusicKey] = useState<MusicKey | null>(null);
+  const [keyLoading, setKeyLoading] = useState(false);
+
+  // Transposition : `semitones` = intervalle des pistes chargées,
+  // `targetSemitones` = valeur choisie (appliquée après un court délai, pour
+  // qu'une série de clics ne lance qu'un seul rendu).
+  const [semitones, setSemitones] = useState(0);
+  const [targetSemitones, setTargetSemitones] = useState(0);
+  const [transposing, setTransposing] = useState(false);
+  // Incrémenté à chaque changement de pistes : remonte les WaveTrack.
+  const [trackGeneration, setTrackGeneration] = useState(0);
+  // Position / lecture à restaurer une fois les pistes transposées chargées.
+  const resumeRef = useRef<{ time: number; playing: boolean } | null>(null);
+  const { locale } = useLocaleContext();
   const currentTimeRef = useRef(0);
 
   // Loop state
@@ -146,6 +200,16 @@ export default function MixerPage() {
       .finally(() => setBpmLoading(false));
   }, [jobId, stems]);
 
+  // Tonalité, en parallèle du BPM (~5-10 s au premier calcul, puis en cache)
+  useEffect(() => {
+    if (!stems) return;
+    setKeyLoading(true);
+    getKey(jobId)
+      .then(setMusicKey)
+      .catch(() => setMusicKey(null))
+      .finally(() => setKeyLoading(false));
+  }, [jobId, stems]);
+
   // Metronome (Web Audio API, synchronisé avec la lecture)
   const { metroEnabled, setMetroEnabled, metroVolume, setMetroVolume } =
     useMetronome(isPlaying, currentTimeRef, bpm ?? 0, speed, firstBeat);
@@ -159,9 +223,9 @@ export default function MixerPage() {
       vols: Record<StemKey, number>,
     ) => {
       if (muteS[key]) return 0;
-      const anySolo = STEMS.some((s) => soloS[s.key]);
+      const anySolo = stemKeysRef.current.some((k) => soloS[k]);
       if (anySolo && !soloS[key]) return 0;
-      return vols[key];
+      return vols[key] ?? DEFAULT_VOLUME;
     },
     [],
   );
@@ -173,7 +237,7 @@ export default function MixerPage() {
       soloS: Record<StemKey, boolean>,
       vols: Record<StemKey, number>,
     ) => {
-      STEMS.forEach(({ key }) => {
+      stemKeysRef.current.forEach((key) => {
         waveRefs.current[key]?.setVolume(
           getEffectiveVolume(key, muteS, soloS, vols),
         );
@@ -182,13 +246,79 @@ export default function MixerPage() {
     [getEffectiveVolume],
   );
 
+  // Valeurs courantes lues par handleReady (callback mémorisé sans deps)
+  // pour restaurer le mixage après le rechargement des pistes transposées.
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const applyVolumesRef = useRef(() => {});
+  applyVolumesRef.current = () => applyVolumes(muted, solo, volumes);
+
+  // Applique la transposition choisie (après 500 ms sans nouveau clic).
+  useEffect(() => {
+    if (!stems || targetSemitones === semitones) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setTransposing(true);
+      try {
+        const next = await transposeStems(jobId, targetSemitones);
+        if (cancelled) return;
+        resumeRef.current = {
+          time: currentTimeRef.current,
+          playing: isPlayingRef.current,
+        };
+        stemKeysRef.current.forEach((k) => waveRefs.current[k]?.pause());
+        setIsPlaying(false);
+        readyCount.current = 0;
+        setAllReady(false);
+        setSemitones(targetSemitones);
+        setStems(next);
+        setTrackGeneration((g) => g + 1);
+      } catch (err) {
+        if (cancelled) return;
+        setTargetSemitones(semitones);
+        addToast(
+          "error",
+          t("transposeError", {
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      } finally {
+        if (!cancelled) setTransposing(false);
+      }
+    }, 500);
+    return () => {
+      // Nouvelle valeur choisie pendant le rendu : on ignore la réponse en
+      // cours (le fichier reste en cache côté backend) et on libère l'indicateur.
+      cancelled = true;
+      clearTimeout(timer);
+      setTransposing(false);
+    };
+  }, [targetSemitones, semitones, stems, jobId, addToast, t]);
+
   const handleReady = useCallback((key: StemKey) => {
     waveRefs.current[key] = waveRefs.current[key];
     readyCount.current++;
-    if (readyCount.current === STEMS.length) {
-      const dur = waveRefs.current["vocals"]?.getDuration() ?? 0;
+    if (readyCount.current === stemKeysRef.current.length) {
+      const dur = waveRefs.current[stemKeysRef.current[0]]?.getDuration() ?? 0;
       setDuration(dur);
       setAllReady(true);
+      // Après une transposition : mêmes volumes, vitesse et position qu'avant.
+      const resume = resumeRef.current;
+      if (resume) {
+        resumeRef.current = null;
+        applyVolumesRef.current();
+        stemKeysRef.current.forEach((k) => {
+          const ws = waveRefs.current[k];
+          ws?.setPlaybackRate(speedRef.current);
+          if (dur > 0) ws?.seekTo(resume.time / dur);
+        });
+        setCurrentTime(resume.time);
+        currentTimeRef.current = resume.time;
+        if (resume.playing) {
+          stemKeysRef.current.forEach((k) => waveRefs.current[k]?.play());
+          setIsPlaying(true);
+        }
+      }
     }
   }, []);
 
@@ -198,7 +328,7 @@ export default function MixerPage() {
     const { enabled, start, end } = loopRef.current;
     const dur = durationRef.current;
     if (enabled && end - start > 0.3 && t >= end && dur > 0) {
-      STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(start / dur));
+      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
       setCurrentTime(start);
       currentTimeRef.current = start;
     }
@@ -208,7 +338,7 @@ export default function MixerPage() {
     const { enabled, start } = loopRef.current;
     const dur = durationRef.current;
     if (enabled && dur > 0) {
-      STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(start / dur));
+      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
       setCurrentTime(start);
     } else {
       setIsPlaying(false);
@@ -217,7 +347,7 @@ export default function MixerPage() {
   }, []);
 
   const togglePlay = useCallback(() => {
-    const all = STEMS.map((s) => waveRefs.current[s.key]).filter(
+    const all = stemKeysRef.current.map((k) => waveRefs.current[k]).filter(
       Boolean,
     ) as WaveTrackHandle[];
     if (isPlaying) {
@@ -237,14 +367,14 @@ export default function MixerPage() {
 
   const setSpeedAll = useCallback((r: number) => {
     setSpeed(r);
-    STEMS.forEach(({ key }) => waveRefs.current[key]?.setPlaybackRate(r));
+    stemKeysRef.current.forEach((key) => waveRefs.current[key]?.setPlaybackRate(r));
   }, []);
 
   // Seek all tracks to a given time in seconds
   const seekAllToTime = useCallback((t: number) => {
     const dur = durationRef.current;
     if (!dur) return;
-    STEMS.forEach(({ key }) => waveRefs.current[key]?.seekTo(t / dur));
+    stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(t / dur));
     setCurrentTime(t);
   }, []);
 
@@ -323,7 +453,7 @@ export default function MixerPage() {
         const end = liveLoopEndRef.current;
         const dur = durationRef.current;
         if (start !== null && end !== null && end - start > 0.3 && dur > 0) {
-          STEMS.forEach(({ key }) =>
+          stemKeysRef.current.forEach((key) =>
             waveRefs.current[key]?.seekTo(start / dur),
           );
           setCurrentTime(start);
@@ -387,11 +517,51 @@ export default function MixerPage() {
     [muted, solo, applyVolumes],
   );
 
+  const applyPreset = useCallback(
+    (id: PresetId) => {
+      const preset = PRESETS.find((p) => p.id === id);
+      if (!preset) return;
+      const nextMuted: Record<StemKey, boolean> = {};
+      stemKeysRef.current.forEach((k) => {
+        if (!preset.keep(k)) nextMuted[k] = true;
+      });
+      setMuted(nextMuted);
+      setSolo({});
+      applyVolumes(nextMuted, {}, volumes);
+    },
+    [volumes, applyVolumes],
+  );
+
+  // Préréglage correspondant exactement à l'état mute/solo actuel, s'il y en a un.
+  const activePreset: PresetId | null = (() => {
+    if (stemKeys.some((k) => solo[k])) return null;
+    const match = PRESETS.find(
+      (p) =>
+        p.requires.every((r) => stemKeys.includes(r)) &&
+        stemKeys.every((k) => !!muted[k] === !p.keep(k)),
+    );
+    return match?.id ?? null;
+  })();
+
   const handleExport = useCallback(async () => {
     setExporting(true);
     try {
-      const mutedStems = STEMS.filter((s) => muted[s.key]).map((s) => s.key);
-      const { blob, filename } = await exportMix(jobId, mutedStems);
+      // Le niveau par défaut du Mixer (70 %) correspond au niveau d'origine
+      // de la piste : à volumes inchangés, l'export sonne comme avant.
+      const gains: Record<StemKey, number> = {};
+      stemKeysRef.current.forEach((k) => {
+        gains[k] = getEffectiveVolume(k, muted, solo, volumes) / DEFAULT_VOLUME;
+      });
+      if (!Object.values(gains).some((g) => g > 0)) {
+        addToast("error", t("exportNothing"));
+        return;
+      }
+      const { blob, filename } = await exportMix(
+        jobId,
+        gains,
+        semitones,
+        exportFormat,
+      );
 
       if (window.electronAPI?.saveDownload) {
         const base64 = await blobToBase64(blob);
@@ -409,12 +579,22 @@ export default function MixerPage() {
     } finally {
       setExporting(false);
     }
-  }, [jobId, muted, addToast, t]);
+  }, [
+    jobId,
+    muted,
+    solo,
+    volumes,
+    semitones,
+    exportFormat,
+    getEffectiveVolume,
+    addToast,
+    t,
+  ]);
 
   const handleDawExport = useCallback(async () => {
     setExportingDaw(true);
     try {
-      const { blob, filename } = await exportDawPack(jobId);
+      const { blob, filename } = await exportDawPack(jobId, semitones);
 
       if (window.electronAPI?.saveDownload) {
         const base64 = await blobToBase64(blob);
@@ -432,7 +612,7 @@ export default function MixerPage() {
     } finally {
       setExportingDaw(false);
     }
-  }, [jobId, addToast, t]);
+  }, [jobId, semitones, addToast, t]);
 
   const triggerBrowserDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -497,7 +677,9 @@ export default function MixerPage() {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      // h-screen (pas min-h-screen) : avec 6 pistes, seule la liste défile et
+      // la barre de lecture reste visible en bas de la fenêtre.
+      className="h-screen flex flex-col"
       style={{ background: "#0a0a12" }}
     >
       {/* Header */}
@@ -532,6 +714,29 @@ export default function MixerPage() {
             <FolderArchive size={14} />
             {exportingDaw ? t("exportDawLoading") : t("exportDaw")}
           </button>
+          <div
+            className="no-drag flex rounded-xl overflow-hidden"
+            style={{ border: "1px solid #374151" }}
+            role="radiogroup"
+            aria-label={t("exportFormatLabel")}
+            title={t("exportFormatLabel")}
+          >
+            {EXPORT_FORMATS.map((f) => (
+              <button
+                key={f}
+                role="radio"
+                aria-checked={exportFormat === f}
+                onClick={() => setExportFormat(f)}
+                className="px-2.5 py-2 text-xs font-semibold transition-colors"
+                style={{
+                  background: exportFormat === f ? "#374151" : "#111118",
+                  color: exportFormat === f ? "white" : "#6b7280",
+                }}
+              >
+                {f.toUpperCase()}
+              </button>
+            ))}
+          </div>
           <button
             onClick={handleExport}
             disabled={exporting || !allReady}
@@ -544,13 +749,44 @@ export default function MixerPage() {
         </div>
       </header>
 
+      {/* Préréglages */}
+      <div
+        className="flex items-center gap-2 px-6 py-3 flex-shrink-0 flex-wrap"
+        style={{ borderBottom: "1px solid #1e1e2e" }}
+      >
+        <span className="text-gray-600 text-xs font-medium tracking-widest uppercase mr-1">
+          {t("presetsLabel")}
+        </span>
+        {PRESETS.filter((p) => p.requires.every((r) => stemKeys.includes(r))).map(
+          (p) => {
+            const active = activePreset === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() => applyPreset(p.id)}
+                aria-pressed={active}
+                className="no-drag px-3 py-1 rounded-full text-xs font-semibold transition-colors"
+                style={{
+                  background: active ? "#7c3aed" : "#111118",
+                  color: active ? "white" : "#9ca3af",
+                  border: `1px solid ${active ? "#7c3aed" : "#1e1e2e"}`,
+                }}
+              >
+                {t(`preset_${p.id}`)}
+              </button>
+            );
+          },
+        )}
+      </div>
+
       {/* Tracks */}
-      <div className="flex-1 overflow-y-auto py-4 px-6 flex flex-col gap-3">
-        {STEMS.map(({ key, color }) => {
-          const isMuted = muted[key];
-          const isSolo = solo[key];
-          const vol = volumes[key];
-          const label = stemLabels[key];
+      <div className="flex-1 min-h-0 overflow-y-auto py-4 px-6 flex flex-col gap-3">
+        {stemKeys.map((key, index) => {
+          const color = STEM_COLORS[key] ?? FALLBACK_COLOR;
+          const isMuted = !!muted[key];
+          const isSolo = !!solo[key];
+          const vol = volumes[key] ?? DEFAULT_VOLUME;
+          const label = stemLabel(key);
 
           return (
             <div
@@ -636,14 +872,16 @@ export default function MixerPage() {
                 onMouseDown={handleWaveformMouseDown}
               >
                 <WaveTrack
+                  key={`${key}-${trackGeneration}`}
                   ref={(el) => {
                     if (el) waveRefs.current[key] = el;
                   }}
-                  url={stems[key as keyof typeof stems]}
+                  url={stems[key]}
                   color={color}
                   onReady={() => handleReady(key)}
-                  onTimeUpdate={key === "vocals" ? handleTimeUpdate : undefined}
-                  onFinish={key === "vocals" ? handleFinish : undefined}
+                  // Une seule piste (la première) pilote le temps et la fin.
+                  onTimeUpdate={index === 0 ? handleTimeUpdate : undefined}
+                  onFinish={index === 0 ? handleFinish : undefined}
                 />
                 {/* Overlay: bloque les events du shadow DOM WaveSurfer */}
                 <div style={{ position: "absolute", inset: 0, zIndex: 10 }} />
@@ -757,6 +995,72 @@ export default function MixerPage() {
           <div className="flex-1" />
 
           {/* BPM + Métronome */}
+          {/* Tonalité détectée */}
+          {(keyLoading || musicKey) && (
+            <span
+              className="flex items-center gap-1.5 text-xs text-gray-300 select-none px-2.5 py-1.5 rounded-xl"
+              style={{ background: "#1e1e2e" }}
+              title={
+                musicKey && !musicKey.confident
+                  ? `${t("keyTitle")} · ${t("keyUncertain")}`
+                  : t("keyTitle")
+              }
+            >
+              <Music size={12} className="text-gray-500" />
+              {keyLoading || !musicKey ? (
+                <span className="text-gray-600">…</span>
+              ) : (
+                <>
+                  {formatKey(musicKey.tonic, musicKey.mode, locale)}
+                  {!musicKey.confident && (
+                    <span className="text-gray-500"> ?</span>
+                  )}
+                  {targetSemitones !== 0 && (
+                    <span className="text-violet-300">
+                      {" → "}
+                      {formatKey(musicKey.tonic + targetSemitones, musicKey.mode, locale)}
+                    </span>
+                  )}
+                </>
+              )}
+            </span>
+          )}
+
+          {/* Transposition (demi-tons, batterie inchangée) */}
+          <div
+            className="flex items-center rounded-xl overflow-hidden"
+            style={{ background: "#1e1e2e" }}
+            title={t("transposeTitle")}
+          >
+            <button
+              onClick={() => setTargetSemitones((s) => Math.max(-MAX_SEMITONES, s - 1))}
+              disabled={!allReady || targetSemitones <= -MAX_SEMITONES}
+              aria-label={t("transposeDown")}
+              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+            >
+              −
+            </button>
+            <button
+              onClick={() => setTargetSemitones(0)}
+              disabled={!allReady || targetSemitones === 0}
+              title={t("transposeReset")}
+              className="text-xs select-none px-1 min-w-[3.5rem] text-center"
+              style={{ color: targetSemitones !== 0 ? "#c4b5fd" : "#d1d5db" }}
+            >
+              {transposing
+                ? t("transposing")
+                : `♯♭ ${targetSemitones > 0 ? "+" : ""}${targetSemitones}`}
+            </button>
+            <button
+              onClick={() => setTargetSemitones((s) => Math.min(MAX_SEMITONES, s + 1))}
+              disabled={!allReady || targetSemitones >= MAX_SEMITONES}
+              aria-label={t("transposeUp")}
+              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+
           {(bpmLoading || bpm !== null) && (
             <div className="flex items-center gap-2">
               {/* Affichage et ajustement du BPM */}

@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslations } from 'use-intl';
 import {
@@ -12,11 +12,35 @@ import {
   Repeat,
   SlidersHorizontal,
   Download,
+  Zap,
+  Sparkles,
+  Guitar,
+  type LucideIcon,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import { uploadFile, importYoutube, getStatus, type JobStatus } from '@/lib/api';
+import {
+  uploadFile,
+  importYoutube,
+  getStatus,
+  getModes,
+  type JobStatus,
+  type SeparationMode,
+  type SeparationModeId,
+} from '@/lib/api';
 
 type State = 'idle' | 'processing';
+
+const MODE_ICONS: Record<SeparationModeId, LucideIcon> = {
+  fast: Zap,
+  hq: Sparkles,
+  six: Guitar,
+};
+const MODE_STORAGE_KEY = 'stemcut.separationMode';
+
+function loadSavedMode(): SeparationModeId {
+  const saved = localStorage.getItem(MODE_STORAGE_KEY);
+  return saved === 'hq' || saved === 'six' ? saved : 'fast';
+}
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -28,12 +52,13 @@ export default function HomePage() {
     (data: JobStatus): string => {
       const key = `progress.${data.step}`;
       if (!data.step || !t.has(key)) return data.message ?? '';
-      const { percent, device, stem, error } = data.params ?? {};
+      const { percent, device, stem, error, size } = data.params ?? {};
       const stemKey = stem ? `stem${stem[0].toUpperCase()}${stem.slice(1)}` : '';
       const text = t(key, {
         device: device?.toUpperCase() ?? '',
         stem: stemKey && tMixer.has(stemKey) ? tMixer(stemKey) : (stem ?? ''),
         error: error ?? '',
+        size: size ?? '',
       });
       return percent != null ? `${text} ${percent}%` : text;
     },
@@ -46,6 +71,21 @@ export default function HomePage() {
   const [ytUrl, setYtUrl] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
+  const [mode, setMode] = useState<SeparationModeId>(loadSavedMode);
+  // null tant que /api/modes n'a pas répondu : on n'affiche pas encore les
+  // tailles de téléchargement, mais le sélecteur reste utilisable.
+  const [modes, setModes] = useState<SeparationMode[] | null>(null);
+
+  useEffect(() => {
+    getModes()
+      .then(({ modes }) => setModes(modes))
+      .catch(() => setModes(null));
+  }, []);
+
+  const chooseMode = useCallback((id: SeparationModeId) => {
+    setMode(id);
+    localStorage.setItem(MODE_STORAGE_KEY, id);
+  }, []);
 
   const startProcessing = useCallback(
     async (fn: () => Promise<{ job_id: string }>) => {
@@ -100,9 +140,9 @@ export default function HomePage() {
         setError(t('errorFormat'));
         return;
       }
-      startProcessing(() => uploadFile(file));
+      startProcessing(() => uploadFile(file, mode));
     },
-    [startProcessing, t],
+    [startProcessing, t, mode],
   );
 
   const handleDrop = useCallback(
@@ -117,8 +157,8 @@ export default function HomePage() {
 
   const handleYoutubeImport = useCallback(() => {
     if (!ytUrl.trim()) return;
-    startProcessing(() => importYoutube(ytUrl.trim()));
-  }, [ytUrl, startProcessing]);
+    startProcessing(() => importYoutube(ytUrl.trim(), mode));
+  }, [ytUrl, startProcessing, mode]);
 
   return (
     <div
@@ -166,11 +206,59 @@ export default function HomePage() {
             </div>
             <p className='text-center text-gray-500 text-sm'>{progress}%</p>
             <p className='text-center text-gray-600 text-xs mt-3'>
-              {t('processingHint')}
+              {t(mode === 'hq' ? 'processingHintHq' : 'processingHint')}
             </p>
           </div>
         ) : (
           <>
+            {/* Mode de séparation */}
+            <div
+              className='w-full max-w-lg mb-5'
+              role='radiogroup'
+              aria-label={t('modes.title')}
+            >
+              <p className='text-gray-500 text-xs mb-2'>{t('modes.title')}</p>
+              <div className='grid grid-cols-3 gap-2'>
+                {(['fast', 'hq', 'six'] as const).map((id) => {
+                  const Icon = MODE_ICONS[id];
+                  const selected = mode === id;
+                  const info = modes?.find((m) => m.id === id);
+                  return (
+                    <button
+                      key={id}
+                      type='button'
+                      role='radio'
+                      aria-checked={selected}
+                      onClick={() => chooseMode(id)}
+                      className='rounded-xl p-3 text-left transition-colors'
+                      style={{
+                        background: selected ? 'rgba(124,58,237,0.12)' : '#111118',
+                        border: `1px solid ${selected ? '#7c3aed' : '#1e1e2e'}`,
+                      }}
+                    >
+                      <div className='flex items-center gap-2 mb-1'>
+                        <Icon
+                          size={14}
+                          className={selected ? 'text-violet-400' : 'text-gray-500'}
+                        />
+                        <span className='text-white text-sm font-medium'>
+                          {t(`modes.${id}.name`)}
+                        </span>
+                      </div>
+                      <p className='text-gray-500 text-xs leading-snug'>
+                        {t(`modes.${id}.desc`)}
+                      </p>
+                      {info && !info.cached && (
+                        <p className='text-gray-600 text-[11px] mt-1'>
+                          {t('modes.download', { size: info.download_mb })}
+                        </p>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Drop zone */}
             <div
               className='w-full max-w-lg rounded-2xl p-12 flex flex-col items-center gap-3 cursor-pointer transition-all duration-200 mb-5'

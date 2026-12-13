@@ -30,6 +30,7 @@ function formatDuration(s: number): string {
 export default function BibliothequePage() {
   const navigate = useNavigate()
   const t = useTranslations('library')
+  const tHome = useTranslations('home')
   const locale = useLocale()
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
@@ -250,6 +251,9 @@ export default function BibliothequePage() {
                     {formatDate(job.created_at, locale)}
                     {job.duration_s != null && ` · ${formatDuration(job.duration_s)}`}
                     {` · ${formatSize(job.size_mb)} · `}
+                    {job.mode && job.mode !== 'fast' && (
+                      <span className="text-violet-400">{`${tHome(`modes.${job.mode}.name`)} · `}</span>
+                    )}
                     {job.stems_ready ? (
                       <span className="text-green-400">{t('statusReady')}</span>
                     ) : (

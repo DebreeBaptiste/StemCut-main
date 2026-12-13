@@ -8,8 +8,11 @@ import es from '../../messages/es.json'
 import ptBR from '../../messages/pt-BR.json'
 import de from '../../messages/de.json'
 import ja from '../../messages/ja.json'
+import it from '../../messages/it.json'
+import ko from '../../messages/ko.json'
+import pl from '../../messages/pl.json'
 
-export const LOCALES = ['en', 'fr', 'es', 'pt-BR', 'de', 'ja'] as const
+export const LOCALES = ['en', 'fr', 'es', 'pt-BR', 'de', 'it', 'pl', 'ja', 'ko'] as const
 export type Locale = (typeof LOCALES)[number]
 
 const MESSAGES: Record<Locale, AbstractIntlMessages> = {
@@ -19,6 +22,9 @@ const MESSAGES: Record<Locale, AbstractIntlMessages> = {
   'pt-BR': ptBR as AbstractIntlMessages,
   de: de as AbstractIntlMessages,
   ja: ja as AbstractIntlMessages,
+  it: it as AbstractIntlMessages,
+  ko: ko as AbstractIntlMessages,
+  pl: pl as AbstractIntlMessages,
 }
 
 type LocaleContextType = {

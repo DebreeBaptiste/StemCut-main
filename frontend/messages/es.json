@@ -10,6 +10,7 @@
     "processingDefault": "Separando stems con Demucs...",
     "processingInit": "Inicializando...",
     "processingHint": "Esto puede tardar de 1 a 5 minutos según tu máquina",
+    "processingHintHq": "Modo alta calidad: cuenta unas 4 veces el tiempo habitual",
     "dropzoneLabel": "Arrastra y suelta un archivo de audio",
     "dropzoneHint": "MP3, WAV, FLAC • Procesado con Demucs",
     "youtubeLabel": "O importa desde YouTube",
@@ -22,7 +23,7 @@
       "youtubeDownload": "Descargando desde YouTube...",
       "separationStart": "Iniciando la separación...",
       "aiInit": "Cargando los módulos de IA...",
-      "modelDownload": "Descargando el modelo Demucs (~85 MB)...",
+      "modelDownload": "Descargando el modelo de IA (~{size} MB)...",
       "modelDownloadError": "Error al descargar el modelo: {error}",
       "modelLoad": "Cargando el modelo Demucs ({device})...",
       "demucsStart": "Iniciando Demucs ({device})...",
@@ -37,6 +38,22 @@
       "finalizing": "Finalizando...",
       "done": "¡Listo!",
       "error": "La separación ha fallado"
+    },
+    "modes": {
+      "title": "Modo de separación",
+      "fast": {
+        "name": "Rápido",
+        "desc": "4 pistas · Demucs"
+      },
+      "hq": {
+        "name": "Alta calidad",
+        "desc": "4 pistas · ~4× más lento"
+      },
+      "six": {
+        "name": "6 instrumentos",
+        "desc": "+ guitarra y piano"
+      },
+      "download": "Primer uso: descarga de ~{size} MB"
     }
   },
   "mixer": {
@@ -44,9 +61,11 @@
     "stemDrums": "Batería",
     "stemBass": "Bajo",
     "stemOther": "Otros",
+    "stemGuitar": "Guitarra",
+    "stemPiano": "Piano",
     "headerProject": "Proyecto",
     "headerTitle": "Mezclador multipista",
-    "exportHint": "Las pistas silenciadas no se incluirán en la exportación",
+    "exportHint": "La exportación sigue tu mezcla: volúmenes, mute y solo",
     "loadingWaveforms": "Cargando formas de onda...",
     "exportDaw": "Exportar DAW (ZIP)",
     "exportDawLoading": "Pack DAW...",
@@ -67,7 +86,24 @@
     "toastDownload": "Descarga iniciada: {filename}",
     "toastExportError": "Error de exportación: {error}",
     "toastDawSaved": "Pack DAW guardado: {filename}",
-    "toastDawError": "Error de exportación DAW: {error}"
+    "toastDawError": "Error de exportación DAW: {error}",
+    "keyTitle": "Tonalidad detectada (estimación)",
+    "keyUncertain": "resultado incierto",
+    "transposeTitle": "Transponer (semitonos) — batería sin cambios",
+    "transposeDown": "Bajar un semitono",
+    "transposeUp": "Subir un semitono",
+    "transposeReset": "Volver a la tonalidad original",
+    "transposing": "…",
+    "transposeError": "Error al transponer: {error}",
+    "exportFormatLabel": "Formato de exportación de la mezcla",
+    "exportNothing": "Nada que exportar: todas las pistas están en silencio",
+    "presetsLabel": "Preajustes",
+    "preset_all": "Todo",
+    "preset_karaoke": "Karaoke",
+    "preset_acapella": "A cappella",
+    "preset_noDrums": "Sin batería",
+    "preset_noBass": "Sin bajo",
+    "preset_rhythm": "Batería + bajo"
   },
   "library": {
     "title": "Mi Biblioteca",

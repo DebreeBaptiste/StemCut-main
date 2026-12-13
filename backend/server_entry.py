@@ -72,5 +72,7 @@ except Exception as _e:
     raise
 
 if __name__ == "__main__":
-    _slog("starting uvicorn on 127.0.0.1:8000")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    # Electron choisit un port libre et le transmet via STEMCUT_PORT.
+    _port = int(os.environ.get("STEMCUT_PORT", "8000"))
+    _slog(f"starting uvicorn on 127.0.0.1:{_port}")
+    uvicorn.run(app, host="127.0.0.1", port=_port, log_level="warning")

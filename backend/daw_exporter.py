@@ -15,22 +15,6 @@ from pydub import AudioSegment
 from audio_io import load_audio
 
 
-STEM_NAMES = ["vocals", "drums", "bass", "other"]
-
-
-def _find_stem_file(job_dir: Path, stem_name: str) -> Path:
-    """Return stem file path (MP3 or WAV) if present."""
-    mp3_path = job_dir / f"{stem_name}.mp3"
-    wav_path = job_dir / f"{stem_name}.wav"
-
-    if wav_path.exists():
-        return wav_path
-    if mp3_path.exists():
-        return mp3_path
-
-    raise FileNotFoundError(f"Stem {stem_name} not found")
-
-
 def _load_bpm_data(job_dir: Path) -> Dict[str, Optional[float]]:
     bpm_file = job_dir / "bpm.json"
     if not bpm_file.exists():
@@ -47,17 +31,28 @@ def _load_bpm_data(job_dir: Path) -> Dict[str, Optional[float]]:
         return {"bpm": None, "first_beat": None}
 
 
-def _write_aligned_wavs(job_dir: Path, export_dir: Path) -> List[str]:
+def _load_key_name(job_dir: Path, semitones: int = 0) -> Optional[str]:
+    """Tonalité détectée (ex. "A minor"), transposée, si elle a déjà été calculée."""
+    try:
+        with open(job_dir / "key.json", "r", encoding="utf-8") as f:
+            data = json.load(f)
+        from key_detection import key_name
+        return key_name((data["tonic"] + semitones) % 12, data["mode"])
+    except Exception:
+        return None
+
+
+def _write_aligned_wavs(export_dir: Path, stem_files: Dict[str, Path]) -> List[str]:
     """Export all stems as aligned 24-bit WAV files and return file names."""
+    stem_names = list(stem_files)
     loaded: Dict[str, AudioSegment] = {}
-    for stem in STEM_NAMES:
-        stem_path = _find_stem_file(job_dir, stem)
-        loaded[stem] = load_audio(stem_path)
+    for stem in stem_names:
+        loaded[stem] = load_audio(stem_files[stem])
 
     max_len_ms = max(len(seg) for seg in loaded.values())
     exported_files: List[str] = []
 
-    for stem in STEM_NAMES:
+    for stem in stem_names:
         audio = loaded[stem]
         if len(audio) < max_len_ms:
             audio += AudioSegment.silent(duration=(max_len_ms - len(audio)))
@@ -70,16 +65,14 @@ def _write_aligned_wavs(job_dir: Path, export_dir: Path) -> List[str]:
     return exported_files
 
 
-def _write_readme(export_dir: Path) -> None:
-    text = """StemCut - DAW Export Pack
+def _write_readme(export_dir: Path, stems_files: List[str]) -> None:
+    contents = "\n".join(f"- {name}" for name in stems_files)
+    text = f"""StemCut - DAW Export Pack
 
 This pack is ready for GarageBand, Logic Pro, Ableton Live, Reaper, and other DAWs.
 
 Contents
-- vocals.wav
-- drums.wav
-- bass.wav
-- other.wav
+{contents}
 - metadata.json
 
 Import instructions
@@ -96,14 +89,16 @@ Notes
         f.write(text)
 
 
-def create_daw_export(job_dir: str, job_id: str) -> str:
+def create_daw_export(
+    job_dir: str, job_id: str, stem_files: Dict[str, Path], semitones: int = 0
+) -> str:
     """Create a DAW-ready ZIP export for a job and return zip path."""
     job_path = Path(job_dir)
     export_dir = job_path / "daw_export"
     export_dir.mkdir(parents=True, exist_ok=True)
 
-    stems_files = _write_aligned_wavs(job_path, export_dir)
-    _write_readme(export_dir)
+    stems_files = _write_aligned_wavs(export_dir, stem_files)
+    _write_readme(export_dir, stems_files)
 
     bpm_data = _load_bpm_data(job_path)
     metadata = {
@@ -112,6 +107,8 @@ def create_daw_export(job_dir: str, job_id: str) -> str:
         "stems": stems_files,
         "bpm": bpm_data.get("bpm"),
         "first_beat": bpm_data.get("first_beat"),
+        "key": _load_key_name(job_path, semitones),
+        "transpose_semitones": semitones,
     }
     with open(export_dir / "metadata.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
