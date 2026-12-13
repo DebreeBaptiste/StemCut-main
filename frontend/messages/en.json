@@ -88,7 +88,13 @@
     "toastDawSaved": "DAW pack saved: {filename}",
     "toastDawError": "DAW export error: {error}",
     "keyTitle": "Detected key (estimate)",
-    "keyUncertain": "uncertain result"
+    "keyUncertain": "uncertain result",
+    "transposeTitle": "Transpose (semitones) — drums unchanged",
+    "transposeDown": "Transpose down one semitone",
+    "transposeUp": "Transpose up one semitone",
+    "transposeReset": "Back to original key",
+    "transposing": "…",
+    "transposeError": "Transposition failed: {error}"
   },
   "library": {
     "title": "My Library",

@@ -88,7 +88,13 @@
     "toastDawSaved": "DАWパックを保存しました: {filename}",
     "toastDawError": "DAWエクスポートエラー: {error}",
     "keyTitle": "検出されたキー（推定）",
-    "keyUncertain": "不確かな結果"
+    "keyUncertain": "不確かな結果",
+    "transposeTitle": "移調（半音）— ドラムは変更なし",
+    "transposeDown": "半音下げる",
+    "transposeUp": "半音上げる",
+    "transposeReset": "元のキーに戻す",
+    "transposing": "…",
+    "transposeError": "移調に失敗しました：{error}"
   },
   "library": {
     "title": "マイライブラリ",

@@ -88,7 +88,13 @@
     "toastDawSaved": "Pack DAW salvo: {filename}",
     "toastDawError": "Erro de exportação DAW: {error}",
     "keyTitle": "Tom detectado (estimativa)",
-    "keyUncertain": "resultado incerto"
+    "keyUncertain": "resultado incerto",
+    "transposeTitle": "Transpor (semitons) — bateria inalterada",
+    "transposeDown": "Descer um semitom",
+    "transposeUp": "Subir um semitom",
+    "transposeReset": "Voltar ao tom original",
+    "transposing": "…",
+    "transposeError": "Falha na transposição: {error}"
   },
   "library": {
     "title": "Minha Biblioteca",

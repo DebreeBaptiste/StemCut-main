@@ -208,11 +208,12 @@ export async function deleteJob(jobId: string): Promise<void> {
 export async function exportMix(
   jobId: string,
   mutedStems: string[],
+  semitones = 0,
 ): Promise<DownloadPayload> {
   const res = await apiFetch(`/api/export`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ job_id: jobId, muted_stems: mutedStems }),
+    body: JSON.stringify({ job_id: jobId, muted_stems: mutedStems, semitones }),
   });
   if (!res.ok) throw new Error(await res.text());
   return {
@@ -224,8 +225,11 @@ export async function exportMix(
   };
 }
 
-export async function exportDawPack(jobId: string): Promise<DownloadPayload> {
-  const res = await apiFetch(`/api/export/daw/${jobId}`);
+export async function exportDawPack(
+  jobId: string,
+  semitones = 0,
+): Promise<DownloadPayload> {
+  const res = await apiFetch(`/api/export/daw/${jobId}?semitones=${semitones}`);
   if (!res.ok) throw new Error(await res.text());
   return {
     blob: await res.blob(),
@@ -234,6 +238,29 @@ export async function exportDawPack(jobId: string): Promise<DownloadPayload> {
       `stemcut_daw_${jobId.slice(0, 8)}.zip`,
     ),
   };
+}
+
+/** Limite de transposition, en demi-tons (identique au backend). */
+export const MAX_SEMITONES = 6;
+
+/**
+ * Pistes transposées de `semitones` demi-tons (batterie inchangée). Le premier
+ * rendu d'un intervalle prend quelques secondes, les suivants sont en cache.
+ */
+export async function transposeStems(
+  jobId: string,
+  semitones: number,
+): Promise<Stems> {
+  const res = await apiFetch(`/api/transpose`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job_id: jobId, semitones }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  const data: { stems: Stems } = await res.json();
+  return Object.fromEntries(
+    Object.entries(data.stems).map(([k, p]) => [k, mediaUrl(p)]),
+  );
 }
 
 export function stemStreamUrl(jobId: string, stem: string): string {

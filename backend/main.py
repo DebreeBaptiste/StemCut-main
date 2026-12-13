@@ -76,6 +76,7 @@ def _setup_ffmpeg() -> str:
 _FFMPEG_DIR = _setup_ffmpeg()
 
 from key_detection import detect_key, ALGORITHM_VERSION as KEY_ALGORITHM_VERSION
+from transpose import stem_files as transposed_stem_files, MAX_SEMITONES
 from separation import MODES, DEFAULT_MODE, DEFAULT_STEMS, get_mode, sort_stems
 from export_mixer import create_mix
 from daw_exporter import create_daw_export
@@ -350,6 +351,27 @@ def _run_job(
 class ExportRequest(BaseModel):
     job_id: str
     muted_stems: List[str] = []
+    semitones: int = 0
+
+
+class TransposeRequest(BaseModel):
+    job_id: str
+    semitones: int
+
+
+async def _job_stem_files(job_dir: Path, semitones: int) -> dict:
+    """Fichier de chaque piste du job, transposée si besoin (rendu au premier
+    appel, puis en cache dans le dossier du job)."""
+    if not -MAX_SEMITONES <= semitones <= MAX_SEMITONES:
+        raise HTTPException(status_code=400, detail=f"semitones must be within ±{MAX_SEMITONES}")
+    import asyncio
+    loop = asyncio.get_running_loop()
+    try:
+        return await loop.run_in_executor(
+            None, transposed_stem_files, job_dir, _job_stems(job_dir), semitones
+        )
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -458,28 +480,40 @@ async def export_mix(request: ExportRequest):
     job_dir = _require_job_dir(request.job_id)
 
     try:
-        output_path = create_mix(str(job_dir), _job_stems(job_dir), request.muted_stems)
+        files = await _job_stem_files(job_dir, request.semitones)
+        output_path = create_mix(str(job_dir), files, request.muted_stems)
         return FileResponse(
             output_path,
             media_type="audio/mpeg",
-            filename=f"stemcut_mix_{request.job_id}.mp3",
+            filename=(
+                f"stemcut_mix_{request.job_id}.mp3" if request.semitones == 0
+                else f"stemcut_mix_{request.job_id}_{request.semitones:+d}st.mp3"
+            ),
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 
 
 @app.get("/api/export/daw/{job_id}")
-async def export_daw_pack(job_id: str):
+async def export_daw_pack(job_id: str, semitones: int = 0):
     """Génère un pack ZIP prêt à importer dans un DAW."""
     job_dir = _require_job_dir(job_id)
 
     try:
-        output_path = create_daw_export(str(job_dir), job_id, _job_stems(job_dir))
+        files = await _job_stem_files(job_dir, semitones)
+        output_path = create_daw_export(str(job_dir), job_id, files, semitones)
         return FileResponse(
             output_path,
             media_type="application/zip",
-            filename=f"stemcut_daw_{job_id[:8]}.zip",
+            filename=(
+                f"stemcut_daw_{job_id[:8]}.zip" if semitones == 0
+                else f"stemcut_daw_{job_id[:8]}_{semitones:+d}st.zip"
+            ),
         )
+    except HTTPException:
+        raise
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -542,6 +576,24 @@ async def list_modes():
             }
             for m in MODES.values()
         ],
+    }
+
+
+@app.post("/api/transpose")
+async def transpose(request: TransposeRequest):
+    """URLs des pistes transposées de `semitones` demi-tons (batterie inchangée).
+    Le premier rendu prend quelques secondes, les suivants sont en cache."""
+    job_dir = _require_job_dir(request.job_id)
+    try:
+        files = await _job_stem_files(job_dir, request.semitones)
+    except HTTPException:
+        raise
+    except Exception as e:
+        log.exception("Transpose failed for %s", request.job_id)
+        raise HTTPException(status_code=500, detail=f"Transpose failed: {e}")
+    return {
+        "semitones": request.semitones,
+        "stems": {s: f"/api/stream/{request.job_id}/{p.name}" for s, p in files.items()},
     }
 
 

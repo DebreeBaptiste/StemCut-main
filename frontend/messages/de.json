@@ -88,7 +88,13 @@
     "toastDawSaved": "DAW-Pack gespeichert: {filename}",
     "toastDawError": "DAW-Exportfehler: {error}",
     "keyTitle": "Erkannte Tonart (Schätzung)",
-    "keyUncertain": "unsicheres Ergebnis"
+    "keyUncertain": "unsicheres Ergebnis",
+    "transposeTitle": "Transponieren (Halbtöne) — Schlagzeug unverändert",
+    "transposeDown": "Einen Halbton tiefer",
+    "transposeUp": "Einen Halbton höher",
+    "transposeReset": "Zurück zur Originaltonart",
+    "transposing": "…",
+    "transposeError": "Transponieren fehlgeschlagen: {error}"
   },
   "library": {
     "title": "Meine Bibliothek",

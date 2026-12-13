@@ -88,7 +88,13 @@
     "toastDawSaved": "Pack DAW guardado: {filename}",
     "toastDawError": "Error de exportación DAW: {error}",
     "keyTitle": "Tonalidad detectada (estimación)",
-    "keyUncertain": "resultado incierto"
+    "keyUncertain": "resultado incierto",
+    "transposeTitle": "Transponer (semitonos) — batería sin cambios",
+    "transposeDown": "Bajar un semitono",
+    "transposeUp": "Subir un semitono",
+    "transposeReset": "Volver a la tonalidad original",
+    "transposing": "…",
+    "transposeError": "Error al transponer: {error}"
   },
   "library": {
     "title": "Mi Biblioteca",

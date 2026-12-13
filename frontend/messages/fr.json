@@ -88,7 +88,13 @@
     "toastDawSaved": "Pack DAW enregistré : {filename}",
     "toastDawError": "Erreur export DAW : {error}",
     "keyTitle": "Tonalité détectée (estimation)",
-    "keyUncertain": "résultat incertain"
+    "keyUncertain": "résultat incertain",
+    "transposeTitle": "Transposer (demi-tons) — batterie inchangée",
+    "transposeDown": "Descendre d'un demi-ton",
+    "transposeUp": "Monter d'un demi-ton",
+    "transposeReset": "Revenir à la tonalité d'origine",
+    "transposing": "…",
+    "transposeError": "Échec de la transposition : {error}"
   },
   "library": {
     "title": "Ma Bibliothèque",

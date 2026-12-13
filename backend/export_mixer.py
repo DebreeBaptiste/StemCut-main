@@ -1,36 +1,23 @@
 """Mixe les stems selon les préférences utilisateur."""
 from pydub import AudioSegment
 from pathlib import Path
-from typing import List
+from typing import Dict, List
 
 from audio_io import load_audio
 
 
-def _find_stem_file(job_dir: Path, stem_name: str) -> Path:
-    """Retourne le fichier de stem (MP3 ou WAV) s'il existe."""
-    mp3_path = job_dir / f"{stem_name}.mp3"
-    wav_path = job_dir / f"{stem_name}.wav"
-
-    if mp3_path.exists():
-        return mp3_path
-    if wav_path.exists():
-        return wav_path
-
-    raise FileNotFoundError(f"Stem {stem_name} not found")
-
-
-def create_mix(job_dir: str, all_stems: List[str], muted_stems: List[str]) -> str:
+def create_mix(job_dir: str, stem_files: Dict[str, Path], muted_stems: List[str]) -> str:
     """Crée un mix MP3 en excluant les stems mutés.
 
     Args:
-        job_dir: Dossier contenant les stems
-        all_stems: Pistes du job (dépend du mode de séparation)
+        job_dir: Dossier du job (où écrire l'export)
+        stem_files: Fichier de chaque piste (éventuellement transposée)
         muted_stems: Liste des stems à exclure (ex: ["bass", "vocals"])
 
     Returns:
         Chemin du fichier MP3 généré
     """
-    active_stems = [s for s in all_stems if s not in muted_stems]
+    active_stems = [s for s in stem_files if s not in muted_stems]
 
     if not active_stems:
         raise ValueError("Cannot export with all stems muted")
@@ -40,9 +27,7 @@ def create_mix(job_dir: str, all_stems: List[str], muted_stems: List[str]) -> st
     job_path = Path(job_dir)
 
     for stem in active_stems:
-        stem_path = _find_stem_file(job_path, stem)
-
-        audio = load_audio(stem_path)
+        audio = load_audio(stem_files[stem])
 
         if mix is None:
             mix = audio

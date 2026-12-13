@@ -18,6 +18,8 @@ import {
   exportDawPack,
   getBpm,
   getKey,
+  transposeStems,
+  MAX_SEMITONES,
   type MusicKey,
   type Stems,
 } from "@/lib/api";
@@ -98,6 +100,16 @@ export default function MixerPage() {
   const [musicKey, setMusicKey] = useState<MusicKey | null>(null);
   const [keyLoading, setKeyLoading] = useState(false);
 
+  // Transposition : `semitones` = intervalle des pistes chargées,
+  // `targetSemitones` = valeur choisie (appliquée après un court délai, pour
+  // qu'une série de clics ne lance qu'un seul rendu).
+  const [semitones, setSemitones] = useState(0);
+  const [targetSemitones, setTargetSemitones] = useState(0);
+  const [transposing, setTransposing] = useState(false);
+  // Incrémenté à chaque changement de pistes : remonte les WaveTrack.
+  const [trackGeneration, setTrackGeneration] = useState(0);
+  // Position / lecture à restaurer une fois les pistes transposées chargées.
+  const resumeRef = useRef<{ time: number; playing: boolean } | null>(null);
   const { locale } = useLocaleContext();
   const currentTimeRef = useRef(0);
 
@@ -195,6 +207,55 @@ export default function MixerPage() {
     [getEffectiveVolume],
   );
 
+  // Valeurs courantes lues par handleReady (callback mémorisé sans deps)
+  // pour restaurer le mixage après le rechargement des pistes transposées.
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
+  const applyVolumesRef = useRef(() => {});
+  applyVolumesRef.current = () => applyVolumes(muted, solo, volumes);
+
+  // Applique la transposition choisie (après 500 ms sans nouveau clic).
+  useEffect(() => {
+    if (!stems || targetSemitones === semitones) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setTransposing(true);
+      try {
+        const next = await transposeStems(jobId, targetSemitones);
+        if (cancelled) return;
+        resumeRef.current = {
+          time: currentTimeRef.current,
+          playing: isPlayingRef.current,
+        };
+        stemKeysRef.current.forEach((k) => waveRefs.current[k]?.pause());
+        setIsPlaying(false);
+        readyCount.current = 0;
+        setAllReady(false);
+        setSemitones(targetSemitones);
+        setStems(next);
+        setTrackGeneration((g) => g + 1);
+      } catch (err) {
+        if (cancelled) return;
+        setTargetSemitones(semitones);
+        addToast(
+          "error",
+          t("transposeError", {
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+      } finally {
+        if (!cancelled) setTransposing(false);
+      }
+    }, 500);
+    return () => {
+      // Nouvelle valeur choisie pendant le rendu : on ignore la réponse en
+      // cours (le fichier reste en cache côté backend) et on libère l'indicateur.
+      cancelled = true;
+      clearTimeout(timer);
+      setTransposing(false);
+    };
+  }, [targetSemitones, semitones, stems, jobId, addToast, t]);
+
   const handleReady = useCallback((key: StemKey) => {
     waveRefs.current[key] = waveRefs.current[key];
     readyCount.current++;
@@ -202,6 +263,23 @@ export default function MixerPage() {
       const dur = waveRefs.current[stemKeysRef.current[0]]?.getDuration() ?? 0;
       setDuration(dur);
       setAllReady(true);
+      // Après une transposition : mêmes volumes, vitesse et position qu'avant.
+      const resume = resumeRef.current;
+      if (resume) {
+        resumeRef.current = null;
+        applyVolumesRef.current();
+        stemKeysRef.current.forEach((k) => {
+          const ws = waveRefs.current[k];
+          ws?.setPlaybackRate(speedRef.current);
+          if (dur > 0) ws?.seekTo(resume.time / dur);
+        });
+        setCurrentTime(resume.time);
+        currentTimeRef.current = resume.time;
+        if (resume.playing) {
+          stemKeysRef.current.forEach((k) => waveRefs.current[k]?.play());
+          setIsPlaying(true);
+        }
+      }
     }
   }, []);
 
@@ -404,7 +482,7 @@ export default function MixerPage() {
     setExporting(true);
     try {
       const mutedStems = stemKeys.filter((k) => muted[k]);
-      const { blob, filename } = await exportMix(jobId, mutedStems);
+      const { blob, filename } = await exportMix(jobId, mutedStems, semitones);
 
       if (window.electronAPI?.saveDownload) {
         const base64 = await blobToBase64(blob);
@@ -427,7 +505,7 @@ export default function MixerPage() {
   const handleDawExport = useCallback(async () => {
     setExportingDaw(true);
     try {
-      const { blob, filename } = await exportDawPack(jobId);
+      const { blob, filename } = await exportDawPack(jobId, semitones);
 
       if (window.electronAPI?.saveDownload) {
         const base64 = await blobToBase64(blob);
@@ -652,6 +730,7 @@ export default function MixerPage() {
                 onMouseDown={handleWaveformMouseDown}
               >
                 <WaveTrack
+                  key={`${key}-${trackGeneration}`}
                   ref={(el) => {
                     if (el) waveRefs.current[key] = el;
                   }}
@@ -794,11 +873,51 @@ export default function MixerPage() {
                   {!musicKey.confident && (
                     <span className="text-gray-500"> ?</span>
                   )}
+                  {targetSemitones !== 0 && (
+                    <span className="text-violet-300">
+                      {" → "}
+                      {formatKey(musicKey.tonic + targetSemitones, musicKey.mode, locale)}
+                    </span>
+                  )}
                 </>
               )}
             </span>
           )}
 
+          {/* Transposition (demi-tons, batterie inchangée) */}
+          <div
+            className="flex items-center rounded-xl overflow-hidden"
+            style={{ background: "#1e1e2e" }}
+            title={t("transposeTitle")}
+          >
+            <button
+              onClick={() => setTargetSemitones((s) => Math.max(-MAX_SEMITONES, s - 1))}
+              disabled={!allReady || targetSemitones <= -MAX_SEMITONES}
+              aria-label={t("transposeDown")}
+              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+            >
+              −
+            </button>
+            <button
+              onClick={() => setTargetSemitones(0)}
+              disabled={!allReady || targetSemitones === 0}
+              title={t("transposeReset")}
+              className="text-xs select-none px-1 min-w-[3.5rem] text-center"
+              style={{ color: targetSemitones !== 0 ? "#c4b5fd" : "#d1d5db" }}
+            >
+              {transposing
+                ? t("transposing")
+                : `♯♭ ${targetSemitones > 0 ? "+" : ""}${targetSemitones}`}
+            </button>
+            <button
+              onClick={() => setTargetSemitones((s) => Math.min(MAX_SEMITONES, s + 1))}
+              disabled={!allReady || targetSemitones >= MAX_SEMITONES}
+              aria-label={t("transposeUp")}
+              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
 
           {(bpmLoading || bpm !== null) && (
             <div className="flex items-center gap-2">
