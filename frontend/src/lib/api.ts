@@ -81,6 +81,18 @@ export async function getStems(jobId: string): Promise<{ stems: Stems }> {
   return { stems };
 }
 
+export interface JobStatus {
+  status: "processing" | "completed" | "error";
+  progress: number;
+  message: string;
+}
+
+export async function getStatus(jobId: string): Promise<JobStatus> {
+  const res = await fetch(`${API_BASE}/api/status/${jobId}`);
+  if (!res.ok) throw new Error("Status fetch failed");
+  return res.json();
+}
+
 export async function getBpm(
   jobId: string,
 ): Promise<{ bpm: number; first_beat: number }> {

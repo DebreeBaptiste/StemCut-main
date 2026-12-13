@@ -14,7 +14,7 @@ import {
   Download,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
-import { uploadFile, importYoutube } from '@/lib/api';
+import { uploadFile, importYoutube, getStatus } from '@/lib/api';
 
 type State = 'idle' | 'processing';
 
@@ -41,10 +41,7 @@ export default function HomePage() {
 
         const pollStatus = async () => {
           try {
-            const res = await fetch(`/api/status/${job_id}`);
-            if (!res.ok) throw new Error('Status fetch failed');
-            const data: { status: string; progress: number; message: string } =
-              await res.json();
+            const data = await getStatus(job_id);
 
             setProgress(data.progress ?? 0);
             setProgressMsg(data.message ?? '');
