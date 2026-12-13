@@ -24,6 +24,19 @@ fi
 echo "📦 Syncing requirements..."
 "$VENV/bin/pip" install -q -r "$REPO/backend/requirements.txt"
 
+# Sur macOS 14+, pip choisit le wheel scipy macosx_14_0_arm64 (Accelerate récent),
+# qui ne s'importe pas avant macOS 13.3 → détection BPM cassée sur Monterey.
+# On force le wheel macosx_12_0_arm64.
+echo "📦 Forcing macOS 12-compatible scipy wheel..."
+SCIPY_VERSION=$("$VENV/bin/pip" show scipy | awk '/^Version/{print $2}')
+SCIPY_WHL_DIR="$(mktemp -d)"
+"$VENV/bin/pip" download -q "scipy==${SCIPY_VERSION}" --no-deps \
+  --only-binary=:all: --platform macosx_12_0_arm64 \
+  --python-version 3.11 -d "$SCIPY_WHL_DIR"
+"$VENV/bin/pip" install -q --force-reinstall --no-deps "$SCIPY_WHL_DIR"/scipy-*.whl
+rm -rf "$SCIPY_WHL_DIR"
+"$VENV/bin/python" -c "import scipy, scipy.linalg; print('   scipy', scipy.__version__, 'OK')"
+
 echo ""
 echo "� Preloading Demucs models (~450 Mo)..."
 cd "$REPO/backend"
