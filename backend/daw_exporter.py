@@ -12,6 +12,8 @@ import zipfile
 
 from pydub import AudioSegment
 
+from audio_io import load_audio
+
 
 STEM_NAMES = ["vocals", "drums", "bass", "other"]
 
@@ -50,7 +52,7 @@ def _write_aligned_wavs(job_dir: Path, export_dir: Path) -> List[str]:
     loaded: Dict[str, AudioSegment] = {}
     for stem in STEM_NAMES:
         stem_path = _find_stem_file(job_dir, stem)
-        loaded[stem] = AudioSegment.from_file(str(stem_path))
+        loaded[stem] = load_audio(stem_path)
 
     max_len_ms = max(len(seg) for seg in loaded.values())
     exported_files: List[str] = []

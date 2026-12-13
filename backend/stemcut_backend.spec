@@ -51,7 +51,7 @@ a = Analysis(
             'demucs.htdemucs', 'demucs.hdemucs', 'demucs.states', 'demucs.hf',
             'safetensors.torch', 'yaml', 'einops',
             'tqdm', 'julius', 'lameenc', 'openunmix',
-            'main', 'demucs_processor', 'export_mixer',
+            'main', 'demucs_processor', 'export_mixer', 'daw_exporter', 'audio_io',
         ]
     ),
     hookspath=[],

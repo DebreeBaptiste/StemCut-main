@@ -3,6 +3,8 @@ from pydub import AudioSegment
 from pathlib import Path
 from typing import List
 
+from audio_io import load_audio
+
 
 def _find_stem_file(job_dir: Path, stem_name: str) -> Path:
     """Retourne le fichier de stem (MP3 ou WAV) s'il existe."""
@@ -40,7 +42,7 @@ def create_mix(job_dir: str, muted_stems: List[str]) -> str:
     for stem in active_stems:
         stem_path = _find_stem_file(job_path, stem)
 
-        audio = AudioSegment.from_file(str(stem_path))
+        audio = load_audio(stem_path)
 
         if mix is None:
             mix = audio

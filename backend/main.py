@@ -77,6 +77,7 @@ _FFMPEG_DIR = _setup_ffmpeg()
 from demucs_processor import process_audio
 from export_mixer import create_mix
 from daw_exporter import create_daw_export
+from audio_io import load_audio
 
 app = FastAPI(title="StemCut API")
 
@@ -511,7 +512,7 @@ async def list_jobs():
 
         if duration_s is None and original_file and original_file.exists():
             try:
-                audio = AudioSegment.from_file(str(original_file))
+                audio = load_audio(original_file)
                 duration_s = round(len(audio) / 1000)
                 data["duration_s"] = duration_s
                 data.setdefault("job_id", job_id)
