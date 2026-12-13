@@ -1,10 +1,11 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 from typing import Optional, List
 import sys
 import uuid
+import hmac
 import os
 import shutil
 import json
@@ -81,6 +82,31 @@ from audio_io import load_audio
 
 app = FastAPI(title="StemCut API")
 
+# ── Authentification locale ───────────────────────────────────────────────────
+# Electron génère un jeton aléatoire à chaque lancement et le transmet via
+# STEMCUT_TOKEN : seule la fenêtre StemCut peut alors appeler l'API, pas un
+# autre processus ou une page web locale. Sans STEMCUT_TOKEN (mode navigateur,
+# launcher.sh), l'API reste ouverte comme avant.
+# Le jeton est accepté en en-tête X-StemCut-Token, ou en paramètre ?token= pour
+# les URL chargées directement par <audio>/wavesurfer (pas d'en-têtes possibles).
+_API_TOKEN = os.environ.get("STEMCUT_TOKEN") or None
+
+
+@app.middleware("http")
+async def _require_token(request, call_next):
+    if (
+        _API_TOKEN
+        and request.method != "OPTIONS"
+        and request.url.path.startswith("/api/")
+    ):
+        supplied = request.headers.get("x-stemcut-token") or request.query_params.get("token") or ""
+        if not hmac.compare_digest(supplied.encode(), _API_TOKEN.encode()):
+            return JSONResponse({"detail": "Unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
+# Ajouté après le middleware d'authentification → il l'enveloppe : les
+# préflights CORS et les réponses 401 gardent leurs en-têtes CORS.
 app.add_middleware(
     CORSMiddleware,
     # app://stemcut : frontend packagé dans Electron
