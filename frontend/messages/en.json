@@ -86,7 +86,9 @@
     "toastDownload": "Download started: {filename}",
     "toastExportError": "Export error: {error}",
     "toastDawSaved": "DAW pack saved: {filename}",
-    "toastDawError": "DAW export error: {error}"
+    "toastDawError": "DAW export error: {error}",
+    "keyTitle": "Detected key (estimate)",
+    "keyUncertain": "uncertain result"
   },
   "library": {
     "title": "My Library",

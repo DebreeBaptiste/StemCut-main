@@ -156,6 +156,24 @@ export async function getBpm(
   return res.json();
 }
 
+export interface MusicKey {
+  /** Classe de hauteur de la tonique : 0 = do, 1 = do♯/ré♭… */
+  tonic: number;
+  mode: "major" | "minor";
+  /** Nom anglais, ex. "A minor" */
+  name: string;
+  score: number;
+  margin: number;
+  /** false : résultat à prendre avec précaution (morceau modal, modulation…) */
+  confident: boolean;
+}
+
+export async function getKey(jobId: string): Promise<MusicKey> {
+  const res = await apiFetch(`/api/key/${jobId}`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
 export async function listJobs(): Promise<{ jobs: Job[] }> {
   const res = await apiFetch(`/api/jobs`);
   if (!res.ok) throw new Error(await res.text());

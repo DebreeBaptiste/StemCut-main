@@ -9,6 +9,7 @@ import {
   Repeat,
   Timer,
   FolderArchive,
+  Music,
 } from "lucide-react";
 import WaveTrack, { type WaveTrackHandle } from "@/components/WaveTrack";
 import {
@@ -16,8 +17,12 @@ import {
   exportMix,
   exportDawPack,
   getBpm,
+  getKey,
+  type MusicKey,
   type Stems,
 } from "@/lib/api";
+import { formatKey } from "@/lib/musicKey";
+import { useLocaleContext } from "@/lib/locale";
 import { useMetronome } from "@/hooks/useMetronome";
 
 // Les pistes dépendent du mode de séparation du job (4 ou 6) : la liste vient
@@ -90,6 +95,10 @@ export default function MixerPage() {
   const [bpm, setBpm] = useState<number | null>(null);
   const [firstBeat, setFirstBeat] = useState(0);
   const [bpmLoading, setBpmLoading] = useState(false);
+  const [musicKey, setMusicKey] = useState<MusicKey | null>(null);
+  const [keyLoading, setKeyLoading] = useState(false);
+
+  const { locale } = useLocaleContext();
   const currentTimeRef = useRef(0);
 
   // Loop state
@@ -138,6 +147,16 @@ export default function MixerPage() {
       })
       .catch(() => {})
       .finally(() => setBpmLoading(false));
+  }, [jobId, stems]);
+
+  // Tonalité, en parallèle du BPM (~5-10 s au premier calcul, puis en cache)
+  useEffect(() => {
+    if (!stems) return;
+    setKeyLoading(true);
+    getKey(jobId)
+      .then(setMusicKey)
+      .catch(() => setMusicKey(null))
+      .finally(() => setKeyLoading(false));
   }, [jobId, stems]);
 
   // Metronome (Web Audio API, synchronisé avec la lecture)
@@ -755,6 +774,32 @@ export default function MixerPage() {
           <div className="flex-1" />
 
           {/* BPM + Métronome */}
+          {/* Tonalité détectée */}
+          {(keyLoading || musicKey) && (
+            <span
+              className="flex items-center gap-1.5 text-xs text-gray-300 select-none px-2.5 py-1.5 rounded-xl"
+              style={{ background: "#1e1e2e" }}
+              title={
+                musicKey && !musicKey.confident
+                  ? `${t("keyTitle")} · ${t("keyUncertain")}`
+                  : t("keyTitle")
+              }
+            >
+              <Music size={12} className="text-gray-500" />
+              {keyLoading || !musicKey ? (
+                <span className="text-gray-600">…</span>
+              ) : (
+                <>
+                  {formatKey(musicKey.tonic, musicKey.mode, locale)}
+                  {!musicKey.confident && (
+                    <span className="text-gray-500"> ?</span>
+                  )}
+                </>
+              )}
+            </span>
+          )}
+
+
           {(bpmLoading || bpm !== null) && (
             <div className="flex items-center gap-2">
               {/* Affichage et ajustement du BPM */}

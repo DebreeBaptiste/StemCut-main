@@ -86,7 +86,9 @@
     "toastDownload": "ダウンロード開始: {filename}",
     "toastExportError": "エクスポートエラー: {error}",
     "toastDawSaved": "DАWパックを保存しました: {filename}",
-    "toastDawError": "DAWエクスポートエラー: {error}"
+    "toastDawError": "DAWエクスポートエラー: {error}",
+    "keyTitle": "検出されたキー（推定）",
+    "keyUncertain": "不確かな結果"
   },
   "library": {
     "title": "マイライブラリ",

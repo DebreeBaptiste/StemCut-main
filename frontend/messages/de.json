@@ -86,7 +86,9 @@
     "toastDownload": "Download gestartet: {filename}",
     "toastExportError": "Exportfehler: {error}",
     "toastDawSaved": "DAW-Pack gespeichert: {filename}",
-    "toastDawError": "DAW-Exportfehler: {error}"
+    "toastDawError": "DAW-Exportfehler: {error}",
+    "keyTitle": "Erkannte Tonart (Schätzung)",
+    "keyUncertain": "unsicheres Ergebnis"
   },
   "library": {
     "title": "Meine Bibliothek",

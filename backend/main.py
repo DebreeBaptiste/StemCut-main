@@ -75,6 +75,7 @@ def _setup_ffmpeg() -> str:
 
 _FFMPEG_DIR = _setup_ffmpeg()
 
+from key_detection import detect_key, ALGORITHM_VERSION as KEY_ALGORITHM_VERSION
 from separation import MODES, DEFAULT_MODE, DEFAULT_STEMS, get_mode, sort_stems
 from export_mixer import create_mix
 from daw_exporter import create_daw_export
@@ -542,6 +543,46 @@ async def list_modes():
             for m in MODES.values()
         ],
     }
+
+
+@app.get("/api/key/{job_id}")
+async def get_key(job_id: str):
+    """Détecte la tonalité d'un job (résultat mis en cache dans key.json)."""
+    job_dir = _require_job_dir(job_id)
+
+    key_file = job_dir / "key.json"
+    if key_file.exists():
+        try:
+            with open(key_file) as f:
+                cached = json.load(f)
+            if cached.get("version") == KEY_ALGORITHM_VERSION:
+                return cached
+        except Exception:
+            pass  # cache illisible ou ancien algorithme : on recalcule
+
+    audio_path = next(
+        (job_dir / n for n in ("original.mp3", "original.wav", "original.flac", "original.m4a")
+         if (job_dir / n).exists()),
+        None,
+    )
+    if audio_path is None:
+        raise HTTPException(status_code=404, detail="Audio file not found")
+
+    import asyncio
+    import concurrent.futures
+
+    loop = asyncio.get_running_loop()
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            result = await loop.run_in_executor(pool, detect_key, str(audio_path))
+    except Exception as e:
+        log.exception("Key detection failed for %s", job_id)
+        raise HTTPException(status_code=500, detail=f"Key detection failed: {e}")
+
+    with open(key_file, "w") as f:
+        json.dump(result, f)
+
+    return result
 
 
 @app.get("/api/jobs")

@@ -44,6 +44,15 @@ def _load_bpm_data(job_dir: Path) -> Dict[str, Optional[float]]:
         return {"bpm": None, "first_beat": None}
 
 
+def _load_key_name(job_dir: Path) -> Optional[str]:
+    """Tonalité détectée (ex. "A minor"), si elle a déjà été calculée."""
+    try:
+        with open(job_dir / "key.json", "r", encoding="utf-8") as f:
+            return json.load(f).get("name")
+    except Exception:
+        return None
+
+
 def _write_aligned_wavs(job_dir: Path, export_dir: Path, stem_names: List[str]) -> List[str]:
     """Export all stems as aligned 24-bit WAV files and return file names."""
     loaded: Dict[str, AudioSegment] = {}
@@ -107,6 +116,7 @@ def create_daw_export(job_dir: str, job_id: str, stem_names: List[str]) -> str:
         "stems": stems_files,
         "bpm": bpm_data.get("bpm"),
         "first_beat": bpm_data.get("first_beat"),
+        "key": _load_key_name(job_path),
     }
     with open(export_dir / "metadata.json", "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)

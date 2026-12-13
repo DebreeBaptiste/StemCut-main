@@ -86,7 +86,9 @@
     "toastDownload": "Descarga iniciada: {filename}",
     "toastExportError": "Error de exportación: {error}",
     "toastDawSaved": "Pack DAW guardado: {filename}",
-    "toastDawError": "Error de exportación DAW: {error}"
+    "toastDawError": "Error de exportación DAW: {error}",
+    "keyTitle": "Tonalidad detectada (estimación)",
+    "keyUncertain": "resultado incierto"
   },
   "library": {
     "title": "Mi Biblioteca",
