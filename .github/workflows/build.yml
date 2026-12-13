@@ -122,7 +122,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv\Scripts\pip install --upgrade pip
-          .venv\Scripts\pip install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cpu
+          .venv\Scripts\pip install torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
           .venv\Scripts\pip install -r backend/requirements.txt
           .venv\Scripts\pip install pyinstaller
 

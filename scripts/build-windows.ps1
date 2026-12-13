@@ -20,7 +20,7 @@ if (-not (Test-Path $VENV)) {
     }
     & $py311 -m venv $VENV
     & "$VENV\Scripts\pip" install --upgrade pip
-    & "$VENV\Scripts\pip" install torch==2.2.0 torchaudio==2.2.0 --index-url https://download.pytorch.org/whl/cpu
+    & "$VENV\Scripts\pip" install torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
     & "$VENV\Scripts\pip" install -r "$REPO\backend\requirements.txt"
     & "$VENV\Scripts\pip" install pyinstaller
     Write-Host "venv pret"

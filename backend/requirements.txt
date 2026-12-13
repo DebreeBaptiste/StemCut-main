@@ -1,10 +1,13 @@
-fastapi==0.109.0
+# Python >= 3.11 requis (fastapi / python-multipart / starlette)
+fastapi==0.168.0
 uvicorn[standard]==0.27.0
-python-multipart==0.0.6
+python-multipart==0.0.34
 pydub==0.25.1
-demucs==4.0.1
+# demucs 4.1 : modèles téléchargés depuis le HuggingFace Hub (safetensors),
+# I/O audio via sphn/lameenc → torchaudio n'est plus nécessaire.
+# Sur Mac Intel, demucs impose torch<2.3 et numpy<2.
+demucs==4.1.0
 torch==2.2.0
-torchaudio==2.2.0
 numpy<2
 soundfile
 librosa>=0.10.0

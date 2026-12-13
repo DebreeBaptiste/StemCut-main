@@ -16,16 +16,13 @@ def preload_demucs_model():
     """Download htdemucs model to cache directory."""
     print("Preloading Demucs htdemucs model...")
     
-    # Set up cache directory explicitly
-    cache_dir = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    
-    # Force torch to use this cache directory
-    os.environ['TORCH_HOME'] = str(Path.home() / ".cache" / "torch")
-    
     try:
-        print(f"   Cache directory: {cache_dir}")
-        
+        # demucs >= 4.1 télécharge le modèle depuis le HuggingFace Hub
+        # (cache ~/.cache/huggingface/hub), avec repli sur l'ancien dépôt AWS
+        # (cache torch.hub). On vérifie via la même fonction que le backend.
+        from demucs_processor import _model_is_cached, _hf_hub_cache_dir
+        print(f"   HF cache directory: {_hf_hub_cache_dir()}")
+
         # Import and download model
         from demucs.pretrained import get_model
         import torch
@@ -36,12 +33,8 @@ def preload_demucs_model():
         print(f"   Model cached successfully: {model}")
         
         # Verify cache
-        cached_files = list(cache_dir.glob("htdemucs*"))
-        if cached_files:
-            print(f"   Cached files: {len(cached_files)} file(s)")
-            for f in cached_files:
-                size_mb = f.stat().st_size / (1024 * 1024)
-                print(f"      - {f.name} ({size_mb:.1f} MB)")
+        if _model_is_cached():
+            print("   Model found in cache.")
         else:
             print("   WARNING: No cached files found after download!")
             return False

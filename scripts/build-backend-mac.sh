@@ -11,7 +11,7 @@ echo "Repo: $REPO"
 
 if [ ! -d "$VENV" ]; then
   echo "❌ .venv not found."
-  echo "   Run: python3 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pyinstaller"
+  echo "   Run (Python >= 3.11): python3.11 -m venv .venv && .venv/bin/pip install -r backend/requirements.txt pyinstaller"
   exit 1
 fi
 

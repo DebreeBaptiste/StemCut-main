@@ -51,9 +51,19 @@ def _get_best_device() -> str:
     return "cpu"
 
 
+def _hf_hub_cache_dir() -> Path:
+    if os.environ.get("HF_HUB_CACHE"):
+        return Path(os.environ["HF_HUB_CACHE"])
+    hf_home = os.environ.get("HF_HOME") or str(Path.home() / ".cache" / "huggingface")
+    return Path(hf_home) / "hub"
+
+
 def _model_is_cached() -> bool:
-    cache_dir = Path.home() / ".cache" / "torch" / "hub" / "checkpoints"
-    return cache_dir.exists() and any(cache_dir.glob("htdemucs*"))
+    # demucs >= 4.1 charge htdemucs depuis le HuggingFace Hub (adefossez/HTDemucs)
+    # et ne se replie sur l'ancien cache torch.hub (*.th) qu'en cas d'échec du Hub :
+    # un ancien fichier .th n'évite donc pas le téléchargement.
+    hf_repo = _hf_hub_cache_dir() / "models--adefossez--HTDemucs" / "snapshots"
+    return hf_repo.exists() and any(hf_repo.glob("*/*.safetensors"))
 
 
 def _load_audio_no_ffprobe(input_path: str, samplerate: int, channels: int) -> 'torch.Tensor':
@@ -142,12 +152,12 @@ def _process_via_api(
 
     if not _model_is_cached():
         if progress_callback:
-            progress_callback(13, "Téléchargement du modèle Demucs (~450 Mo)...")
+            progress_callback(13, "Téléchargement du modèle Demucs (~85 Mo)...")
         stop_dl = threading.Event()
         if progress_callback:
             t2 = threading.Thread(
                 target=_heartbeat,
-                args=(stop_dl, progress_callback, 13, 24, "Téléchargement du modèle (~450 Mo)..."),
+                args=(stop_dl, progress_callback, 13, 24, "Téléchargement du modèle (~85 Mo)..."),
                 daemon=True,
             )
             t2.start()

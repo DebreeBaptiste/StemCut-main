@@ -28,13 +28,13 @@ Les fichiers de travail (stems, jobs) sont stockés dans `~/Library/Application 
 
 ### Prérequis
 
-- Node.js ≥ 18
-- Python ≥ 3.10
+- Node.js ≥ 20.19 (Vite 8)
+- Python ≥ 3.11
 
 ### 1. Backend (Python)
 
 ```bash
-python3 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r backend/requirements.txt
 ```

@@ -6,8 +6,11 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 block_cipher = None
 
 torch_datas, torch_binaries, torch_hiddenimports = collect_all('torch')
-torchaudio_datas, torchaudio_binaries, torchaudio_hiddenimports = collect_all('torchaudio')
 demucs_datas, demucs_binaries, demucs_hiddenimports = collect_all('demucs')
+# demucs >= 4.1 : modèles via HuggingFace Hub (safetensors), lecture audio via sphn
+hf_datas, hf_binaries, hf_hiddenimports = collect_all('huggingface_hub')
+sphn_datas, sphn_binaries, sphn_hiddenimports = collect_all('sphn')
+safetensors_datas, safetensors_binaries, safetensors_hiddenimports = collect_all('safetensors')
 ytdlp_datas, ytdlp_binaries, ytdlp_hiddenimports = collect_all('yt_dlp')
 librosa_datas, librosa_binaries, librosa_hiddenimports = collect_all('librosa')
 
@@ -18,16 +21,20 @@ certifi_datas = collect_data_files('certifi')
 a = Analysis(
     ['server_entry.py'],
     pathex=['.'],
-    binaries=torch_binaries + torchaudio_binaries + demucs_binaries + ytdlp_binaries + librosa_binaries,
+    binaries=(
+        torch_binaries + demucs_binaries + ytdlp_binaries + librosa_binaries
+        + hf_binaries + sphn_binaries + safetensors_binaries
+    ),
     datas=(
-        torch_datas + torchaudio_datas + demucs_datas + ytdlp_datas
-        + librosa_datas
+        torch_datas + demucs_datas + ytdlp_datas
+        + librosa_datas + hf_datas + sphn_datas + safetensors_datas
         + imageio_ffmpeg_datas + soundfile_datas + certifi_datas
     ),
     hiddenimports=(
-        torch_hiddenimports + torchaudio_hiddenimports
+        torch_hiddenimports
         + demucs_hiddenimports + ytdlp_hiddenimports
         + librosa_hiddenimports
+        + hf_hiddenimports + sphn_hiddenimports + safetensors_hiddenimports
         + [
             'certifi',
             'uvicorn', 'uvicorn.logging', 'uvicorn.loops', 'uvicorn.loops.auto',
@@ -41,7 +48,8 @@ a = Analysis(
             'pydantic', 'pydantic.v1',
             'pydub', 'soundfile', 'imageio_ffmpeg',
             'demucs.pretrained', 'demucs.apply', 'demucs.audio',
-            'demucs.htdemucs', 'demucs.hdemucs', 'demucs.states',
+            'demucs.htdemucs', 'demucs.hdemucs', 'demucs.states', 'demucs.hf',
+            'safetensors.torch', 'yaml', 'einops',
             'tqdm', 'julius', 'lameenc', 'openunmix',
             'main', 'demucs_processor', 'export_mixer',
         ]
