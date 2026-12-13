@@ -65,7 +65,7 @@
     "stemPiano": "Klavier",
     "headerProject": "Projekt",
     "headerTitle": "Mehrspurmischer",
-    "exportHint": "Stummgeschaltete Spuren werden im Export nicht hörbar sein",
+    "exportHint": "Der Export übernimmt deinen Mix: Lautstärke, Mute und Solo",
     "loadingWaveforms": "Wellenformen werden geladen...",
     "exportDaw": "DAW exportieren (ZIP)",
     "exportDawLoading": "DAW-Pack...",
@@ -94,7 +94,16 @@
     "transposeUp": "Einen Halbton höher",
     "transposeReset": "Zurück zur Originaltonart",
     "transposing": "…",
-    "transposeError": "Transponieren fehlgeschlagen: {error}"
+    "transposeError": "Transponieren fehlgeschlagen: {error}",
+    "exportFormatLabel": "Exportformat des Mixes",
+    "exportNothing": "Nichts zu exportieren: alle Spuren sind stumm",
+    "presetsLabel": "Presets",
+    "preset_all": "Alle",
+    "preset_karaoke": "Karaoke",
+    "preset_acapella": "A cappella",
+    "preset_noDrums": "Ohne Drums",
+    "preset_noBass": "Ohne Bass",
+    "preset_rhythm": "Drums + Bass"
   },
   "library": {
     "title": "Meine Bibliothek",

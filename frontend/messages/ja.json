@@ -65,7 +65,7 @@
     "stemPiano": "ピアノ",
     "headerProject": "プロジェクト",
     "headerTitle": "マルチトラックミキサー",
-    "exportHint": "ミュートされたトラックはエクスポートで無音になります",
+    "exportHint": "エクスポートはミックス設定（音量・ミュート・ソロ）を反映します",
     "loadingWaveforms": "波形を読み込み中...",
     "exportDaw": "DAWエクスポート（ZIP）",
     "exportDawLoading": "DАWパック...",
@@ -94,7 +94,16 @@
     "transposeUp": "半音上げる",
     "transposeReset": "元のキーに戻す",
     "transposing": "…",
-    "transposeError": "移調に失敗しました：{error}"
+    "transposeError": "移調に失敗しました：{error}",
+    "exportFormatLabel": "ミックスの書き出し形式",
+    "exportNothing": "書き出す音がありません：すべてのトラックが無音です",
+    "presetsLabel": "プリセット",
+    "preset_all": "すべて",
+    "preset_karaoke": "カラオケ",
+    "preset_acapella": "アカペラ",
+    "preset_noDrums": "ドラムなし",
+    "preset_noBass": "ベースなし",
+    "preset_rhythm": "ドラム＋ベース"
   },
   "library": {
     "title": "マイライブラリ",

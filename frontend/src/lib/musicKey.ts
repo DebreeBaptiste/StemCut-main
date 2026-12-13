@@ -48,11 +48,25 @@ const FORMATTERS: Record<Locale, Formatter> = {
     const name = germanName(letter, acc);
     return mode === "major" ? `${name}-Dur` : `${name.toLowerCase()}-Moll`;
   },
+  it: latin(["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"], "maggiore", "minore"),
+  // Notation polonaise : mêmes noms qu'en allemand (H, B, -is, -es),
+  // « dur » et « moll » en minuscules (« B-dur », « fis-moll »).
+  pl: (letter, acc, mode) => {
+    const name = germanName(letter, acc);
+    return mode === "major" ? `${name}-dur` : `${name.toLowerCase()}-moll`;
+  },
   // Notation iroha : ハ長調 (do majeur), 嬰ヘ短調 (fa♯ mineur), 変ロ長調 (si♭ majeur).
   ja: (letter, acc, mode) => {
     const name = ["ハ", "ニ", "ホ", "ヘ", "ト", "イ", "ロ"][letter];
     const prefix = acc === 1 ? "嬰" : acc === -1 ? "変" : "";
     return `${prefix}${name}${mode === "major" ? "長調" : "短調"}`;
+  },
+  // Notation coréenne : 다장조 (do majeur), 올림바단조 (fa♯ mineur),
+  // 내림나장조 (si♭ majeur).
+  ko: (letter, acc, mode) => {
+    const name = ["다", "라", "마", "바", "사", "가", "나"][letter];
+    const prefix = acc === 1 ? "올림" : acc === -1 ? "내림" : "";
+    return `${prefix}${name}${mode === "major" ? "장조" : "단조"}`;
   },
 };
 

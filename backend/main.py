@@ -2,7 +2,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
-from typing import Optional, List
+from typing import Dict, Literal, Optional, List
 import sys
 import uuid
 import hmac
@@ -348,10 +348,19 @@ def _run_job(
 
 # ── Models ────────────────────────────────────────────────────────────────────
 
+# Volume max du Mixer (200 %) rapporté au niveau par défaut (70 %), avec marge.
+MAX_EXPORT_GAIN = 4.0
+
+
 class ExportRequest(BaseModel):
     job_id: str
+    # Gain linéaire par piste (1 = niveau d'origine, 0 = exclue), mute et
+    # solo déjà appliqués. Absent : ancien format, toutes les pistes à 1 sauf
+    # celles de muted_stems.
+    gains: Optional[Dict[str, float]] = None
     muted_stems: List[str] = []
     semitones: int = 0
+    format: Literal["mp3", "wav"] = "mp3"
 
 
 class TransposeRequest(BaseModel):
@@ -476,22 +485,34 @@ async def stream_audio(job_id: str, filename: str):
 
 @app.post("/api/export")
 async def export_mix(request: ExportRequest):
-    """Génère un mix personnalisé selon les stems mutés."""
+    """Génère le mix réglé dans le Mixer (volumes, mute, solo)."""
     job_dir = _require_job_dir(request.job_id)
 
     try:
         files = await _job_stem_files(job_dir, request.semitones)
-        output_path = create_mix(str(job_dir), files, request.muted_stems)
+        if request.gains is not None:
+            gains = request.gains
+        else:
+            gains = {s: 0.0 if s in request.muted_stems else 1.0 for s in files}
+        if any(not 0 <= g <= MAX_EXPORT_GAIN for g in gains.values()):
+            raise HTTPException(
+                status_code=400,
+                detail=f"gains must be within 0..{MAX_EXPORT_GAIN}",
+            )
+        import asyncio
+        output_path = await asyncio.get_running_loop().run_in_executor(
+            None, create_mix, str(job_dir), files, gains, request.format
+        )
+        suffix = "" if request.semitones == 0 else f"_{request.semitones:+d}st"
         return FileResponse(
             output_path,
-            media_type="audio/mpeg",
-            filename=(
-                f"stemcut_mix_{request.job_id}.mp3" if request.semitones == 0
-                else f"stemcut_mix_{request.job_id}_{request.semitones:+d}st.mp3"
-            ),
+            media_type="audio/mpeg" if request.format == "mp3" else "audio/wav",
+            filename=f"stemcut_mix_{request.job_id}{suffix}.{request.format}",
         )
     except HTTPException:
         raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Export failed: {str(e)}")
 

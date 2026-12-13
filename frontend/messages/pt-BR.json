@@ -65,7 +65,7 @@
     "stemPiano": "Piano",
     "headerProject": "Projeto",
     "headerTitle": "Mixer multipista",
-    "exportHint": "As faixas silenciadas ficarão mudas na exportação",
+    "exportHint": "A exportação segue sua mixagem: volumes, mute e solo",
     "loadingWaveforms": "Carregando formas de onda...",
     "exportDaw": "Exportar DAW (ZIP)",
     "exportDawLoading": "Pack DAW...",
@@ -94,7 +94,16 @@
     "transposeUp": "Subir um semitom",
     "transposeReset": "Voltar ao tom original",
     "transposing": "…",
-    "transposeError": "Falha na transposição: {error}"
+    "transposeError": "Falha na transposição: {error}",
+    "exportFormatLabel": "Formato de exportação da mixagem",
+    "exportNothing": "Nada para exportar: todas as faixas estão em silêncio",
+    "presetsLabel": "Predefinições",
+    "preset_all": "Tudo",
+    "preset_karaoke": "Karaokê",
+    "preset_acapella": "A cappella",
+    "preset_noDrums": "Sem bateria",
+    "preset_noBass": "Sem baixo",
+    "preset_rhythm": "Bateria + baixo"
   },
   "library": {
     "title": "Minha Biblioteca",

@@ -65,7 +65,7 @@
     "stemPiano": "Piano",
     "headerProject": "Projet",
     "headerTitle": "Mixer multi-pistes",
-    "exportHint": "Les pistes mutées seront silencieuses dans l'export",
+    "exportHint": "L'export reprend le mix : volumes, mute et solo",
     "loadingWaveforms": "Chargement des waveforms...",
     "exportDaw": "Exporter DAW (ZIP)",
     "exportDawLoading": "Pack DAW...",
@@ -94,7 +94,16 @@
     "transposeUp": "Monter d'un demi-ton",
     "transposeReset": "Revenir à la tonalité d'origine",
     "transposing": "…",
-    "transposeError": "Échec de la transposition : {error}"
+    "transposeError": "Échec de la transposition : {error}",
+    "exportFormatLabel": "Format d'export du mix",
+    "exportNothing": "Rien à exporter : toutes les pistes sont muettes",
+    "presetsLabel": "Préréglages",
+    "preset_all": "Tout",
+    "preset_karaoke": "Karaoké",
+    "preset_acapella": "A cappella",
+    "preset_noDrums": "Sans batterie",
+    "preset_noBass": "Sans basse",
+    "preset_rhythm": "Batterie + basse"
   },
   "library": {
     "title": "Ma Bibliothèque",

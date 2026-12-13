@@ -65,7 +65,7 @@
     "stemPiano": "Piano",
     "headerProject": "Project",
     "headerTitle": "Multi-track mixer",
-    "exportHint": "Muted tracks will be silent in the export",
+    "exportHint": "The export follows your mix: volumes, mute and solo",
     "loadingWaveforms": "Loading waveforms...",
     "exportDaw": "Export DAW (ZIP)",
     "exportDawLoading": "DAW Pack...",
@@ -94,7 +94,16 @@
     "transposeUp": "Transpose up one semitone",
     "transposeReset": "Back to original key",
     "transposing": "…",
-    "transposeError": "Transposition failed: {error}"
+    "transposeError": "Transposition failed: {error}",
+    "exportFormatLabel": "Mix export format",
+    "exportNothing": "Nothing to export: every track is silent",
+    "presetsLabel": "Presets",
+    "preset_all": "All",
+    "preset_karaoke": "Karaoke",
+    "preset_acapella": "A cappella",
+    "preset_noDrums": "No drums",
+    "preset_noBass": "No bass",
+    "preset_rhythm": "Drums + bass"
   },
   "library": {
     "title": "My Library",

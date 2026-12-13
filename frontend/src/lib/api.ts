@@ -205,22 +205,30 @@ export async function deleteJob(jobId: string): Promise<void> {
   await apiFetch(`/api/jobs/${jobId}`, { method: "DELETE" });
 }
 
+export type ExportFormat = "mp3" | "wav";
+
+/**
+ * Exporte le mix tel qu'il est réglé dans le Mixer.
+ * `gains` : gain linéaire par piste (1 = niveau d'origine, 0 = exclue),
+ * mute et solo déjà appliqués.
+ */
 export async function exportMix(
   jobId: string,
-  mutedStems: string[],
+  gains: Record<string, number>,
   semitones = 0,
+  format: ExportFormat = "mp3",
 ): Promise<DownloadPayload> {
   const res = await apiFetch(`/api/export`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ job_id: jobId, muted_stems: mutedStems, semitones }),
+    body: JSON.stringify({ job_id: jobId, gains, semitones, format }),
   });
   if (!res.ok) throw new Error(await res.text());
   return {
     blob: await res.blob(),
     filename: getFilenameFromResponse(
       res,
-      `stemcut_mix_${jobId.slice(0, 8)}.mp3`,
+      `stemcut_mix_${jobId.slice(0, 8)}.${format}`,
     ),
   };
 }

@@ -7,6 +7,9 @@ const LOCALE_LABELS: Record<Locale, string> = {
   'pt-BR': 'PT',
   de: 'DE',
   ja: 'JA',
+  it: 'IT',
+  ko: 'KO',
+  pl: 'PL',
 }
 
 export default function LanguageSelector() {

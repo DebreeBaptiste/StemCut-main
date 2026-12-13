@@ -20,6 +20,7 @@ import {
   getKey,
   transposeStems,
   MAX_SEMITONES,
+  type ExportFormat,
   type MusicKey,
   type Stems,
 } from "@/lib/api";
@@ -41,6 +42,34 @@ const FALLBACK_COLOR = "#6b7280";
 const DEFAULT_VOLUME = 0.7;
 
 type StemKey = string;
+
+// Préréglages : pistes gardées audibles (les autres sont mutées, le solo est
+// remis à zéro). Un préréglage n'apparaît que si ses pistes existent.
+type PresetId = "all" | "karaoke" | "acapella" | "noDrums" | "noBass" | "rhythm";
+const PRESETS: {
+  id: PresetId;
+  requires: StemKey[];
+  keep: (key: StemKey) => boolean;
+}[] = [
+  { id: "all", requires: [], keep: () => true },
+  { id: "karaoke", requires: ["vocals"], keep: (k) => k !== "vocals" },
+  { id: "acapella", requires: ["vocals"], keep: (k) => k === "vocals" },
+  { id: "noDrums", requires: ["drums"], keep: (k) => k !== "drums" },
+  { id: "noBass", requires: ["bass"], keep: (k) => k !== "bass" },
+  { id: "rhythm", requires: ["drums", "bass"], keep: (k) => k === "drums" || k === "bass" },
+];
+
+const EXPORT_FORMATS: ExportFormat[] = ["mp3", "wav"];
+const EXPORT_FORMAT_STORAGE_KEY = "stemcut.exportFormat";
+
+function loadExportFormat(): ExportFormat {
+  try {
+    const v = localStorage.getItem(EXPORT_FORMAT_STORAGE_KEY);
+    return v === "wav" ? "wav" : "mp3";
+  } catch {
+    return "mp3";
+  }
+}
 
 function formatTime(sec: number): string {
   const m = Math.floor(sec / 60);
@@ -78,6 +107,16 @@ export default function MixerPage() {
   const [solo, setSolo] = useState<Record<StemKey, boolean>>({});
   const [volumes, setVolumes] = useState<Record<StemKey, number>>({});
   const [exporting, setExporting] = useState(false);
+  const [exportFormat, setExportFormatState] =
+    useState<ExportFormat>(loadExportFormat);
+  const setExportFormat = (f: ExportFormat) => {
+    setExportFormatState(f);
+    try {
+      localStorage.setItem(EXPORT_FORMAT_STORAGE_KEY, f);
+    } catch {
+      /* stockage indisponible : le choix vaut pour la session */
+    }
+  };
   const [exportingDaw, setExportingDaw] = useState(false);
   const [toasts, setToasts] = useState<
     { id: number; type: "success" | "error"; message: string }[]
@@ -478,11 +517,51 @@ export default function MixerPage() {
     [muted, solo, applyVolumes],
   );
 
+  const applyPreset = useCallback(
+    (id: PresetId) => {
+      const preset = PRESETS.find((p) => p.id === id);
+      if (!preset) return;
+      const nextMuted: Record<StemKey, boolean> = {};
+      stemKeysRef.current.forEach((k) => {
+        if (!preset.keep(k)) nextMuted[k] = true;
+      });
+      setMuted(nextMuted);
+      setSolo({});
+      applyVolumes(nextMuted, {}, volumes);
+    },
+    [volumes, applyVolumes],
+  );
+
+  // Préréglage correspondant exactement à l'état mute/solo actuel, s'il y en a un.
+  const activePreset: PresetId | null = (() => {
+    if (stemKeys.some((k) => solo[k])) return null;
+    const match = PRESETS.find(
+      (p) =>
+        p.requires.every((r) => stemKeys.includes(r)) &&
+        stemKeys.every((k) => !!muted[k] === !p.keep(k)),
+    );
+    return match?.id ?? null;
+  })();
+
   const handleExport = useCallback(async () => {
     setExporting(true);
     try {
-      const mutedStems = stemKeys.filter((k) => muted[k]);
-      const { blob, filename } = await exportMix(jobId, mutedStems, semitones);
+      // Le niveau par défaut du Mixer (70 %) correspond au niveau d'origine
+      // de la piste : à volumes inchangés, l'export sonne comme avant.
+      const gains: Record<StemKey, number> = {};
+      stemKeysRef.current.forEach((k) => {
+        gains[k] = getEffectiveVolume(k, muted, solo, volumes) / DEFAULT_VOLUME;
+      });
+      if (!Object.values(gains).some((g) => g > 0)) {
+        addToast("error", t("exportNothing"));
+        return;
+      }
+      const { blob, filename } = await exportMix(
+        jobId,
+        gains,
+        semitones,
+        exportFormat,
+      );
 
       if (window.electronAPI?.saveDownload) {
         const base64 = await blobToBase64(blob);
@@ -500,7 +579,17 @@ export default function MixerPage() {
     } finally {
       setExporting(false);
     }
-  }, [jobId, muted, addToast, t]);
+  }, [
+    jobId,
+    muted,
+    solo,
+    volumes,
+    semitones,
+    exportFormat,
+    getEffectiveVolume,
+    addToast,
+    t,
+  ]);
 
   const handleDawExport = useCallback(async () => {
     setExportingDaw(true);
@@ -523,7 +612,7 @@ export default function MixerPage() {
     } finally {
       setExportingDaw(false);
     }
-  }, [jobId, addToast, t]);
+  }, [jobId, semitones, addToast, t]);
 
   const triggerBrowserDownload = (blob: Blob, filename: string) => {
     const url = URL.createObjectURL(blob);
@@ -625,6 +714,29 @@ export default function MixerPage() {
             <FolderArchive size={14} />
             {exportingDaw ? t("exportDawLoading") : t("exportDaw")}
           </button>
+          <div
+            className="no-drag flex rounded-xl overflow-hidden"
+            style={{ border: "1px solid #374151" }}
+            role="radiogroup"
+            aria-label={t("exportFormatLabel")}
+            title={t("exportFormatLabel")}
+          >
+            {EXPORT_FORMATS.map((f) => (
+              <button
+                key={f}
+                role="radio"
+                aria-checked={exportFormat === f}
+                onClick={() => setExportFormat(f)}
+                className="px-2.5 py-2 text-xs font-semibold transition-colors"
+                style={{
+                  background: exportFormat === f ? "#374151" : "#111118",
+                  color: exportFormat === f ? "white" : "#6b7280",
+                }}
+              >
+                {f.toUpperCase()}
+              </button>
+            ))}
+          </div>
           <button
             onClick={handleExport}
             disabled={exporting || !allReady}
@@ -636,6 +748,36 @@ export default function MixerPage() {
           </button>
         </div>
       </header>
+
+      {/* Préréglages */}
+      <div
+        className="flex items-center gap-2 px-6 py-3 flex-shrink-0 flex-wrap"
+        style={{ borderBottom: "1px solid #1e1e2e" }}
+      >
+        <span className="text-gray-600 text-xs font-medium tracking-widest uppercase mr-1">
+          {t("presetsLabel")}
+        </span>
+        {PRESETS.filter((p) => p.requires.every((r) => stemKeys.includes(r))).map(
+          (p) => {
+            const active = activePreset === p.id;
+            return (
+              <button
+                key={p.id}
+                onClick={() => applyPreset(p.id)}
+                aria-pressed={active}
+                className="no-drag px-3 py-1 rounded-full text-xs font-semibold transition-colors"
+                style={{
+                  background: active ? "#7c3aed" : "#111118",
+                  color: active ? "white" : "#9ca3af",
+                  border: `1px solid ${active ? "#7c3aed" : "#1e1e2e"}`,
+                }}
+              >
+                {t(`preset_${p.id}`)}
+              </button>
+            );
+          },
+        )}
+      </div>
 
       {/* Tracks */}
       <div className="flex-1 min-h-0 overflow-y-auto py-4 px-6 flex flex-col gap-3">
