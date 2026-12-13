@@ -66,11 +66,15 @@ const WaveTrack = forwardRef<WaveTrackHandle, WaveTrackProps>(
 
         ws.on('ready', () => {
           if (cancelled) return;
+          // wavesurfer 8 : null uniquement avec le backend WebAudio (non utilisé ici)
+          const media = ws!.getMediaElement();
+          if (!media) {
+            onReady?.();
+            return;
+          }
           const audioCtx = new AudioContext();
           const gainNode = audioCtx.createGain();
-          const source = audioCtx.createMediaElementSource(
-            ws!.getMediaElement(),
-          );
+          const source = audioCtx.createMediaElementSource(media);
           source.connect(gainNode);
           gainNode.connect(audioCtx.destination);
           gainNode.gain.value = 0.7;

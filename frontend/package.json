@@ -10,12 +10,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "lucide-react": "^0.414.0",
+    "lucide-react": "^1.91.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.7",
     "use-intl": "^4.16.2",
-    "wavesurfer.js": "^7.8.3"
+    "wavesurfer.js": "^8.1.2"
   },
   "devDependencies": {
     "@types/node": "^22",

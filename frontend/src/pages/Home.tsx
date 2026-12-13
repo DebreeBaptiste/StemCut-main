@@ -7,7 +7,7 @@ import {
   Music,
   Piano,
   CloudUpload,
-  Youtube,
+  SquarePlay,
   Scissors,
   Repeat,
   SlidersHorizontal,
@@ -200,7 +200,8 @@ export default function HomePage() {
               style={{ background: '#111118', border: '1px solid #1e1e2e' }}
             >
               <p className='text-gray-500 text-xs mb-3 flex items-center gap-2'>
-                <Youtube size={14} className='text-red-500' />
+                {/* lucide 1.x n'a plus d'icônes de marques (Youtube) */}
+                <SquarePlay size={14} className='text-red-500' />
                 {t('youtubeLabel')}
               </p>
               <div className='flex gap-2'>
