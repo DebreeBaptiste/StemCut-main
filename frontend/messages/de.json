@@ -11,6 +11,7 @@
     "processingInit": "Initialisierung...",
     "processingHint": "Dies kann je nach deiner Hardware 1 bis 5 Minuten dauern",
     "processingHintHq": "Modus hohe Qualität: etwa 4× so lange wie üblich",
+    "processingHintStudio": "Studio-Gesang: rechne mit etwa der 3-fachen Länge des Songs",
     "dropzoneLabel": "Audiodatei hierher ziehen",
     "dropzoneHint": "MP3, WAV, FLAC • Verarbeitung über Demucs",
     "youtubeLabel": "Oder von YouTube importieren",
@@ -37,7 +38,9 @@
       "movingFiles": "Dateien werden verschoben...",
       "finalizing": "Abschluss...",
       "done": "Fertig!",
-      "error": "Die Trennung ist fehlgeschlagen"
+      "error": "Die Trennung ist fehlgeschlagen",
+      "separatingVocals": "Gesang wird isoliert (RoFormer)...",
+      "separatingInstruments": "Schlagzeug und Bass werden getrennt..."
     },
     "modes": {
       "title": "Trennmodus",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 Instrumente",
         "desc": "+ Gitarre & Klavier"
+      },
+      "studio": {
+        "name": "Studio-Gesang",
+        "desc": "4 Spuren · sauberster Gesang"
       },
       "download": "Erste Nutzung: ~{size} MB Download"
     }

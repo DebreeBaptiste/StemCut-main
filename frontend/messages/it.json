@@ -11,6 +11,7 @@
     "processingInit": "Inizializzazione...",
     "processingHint": "Può richiedere da 1 a 5 minuti a seconda del computer",
     "processingHintHq": "Modalità alta qualità: calcola circa 4× il tempo abituale",
+    "processingHintStudio": "Modalità voce da studio: calcola circa 3× la durata del brano",
     "dropzoneLabel": "Trascina qui un file audio",
     "dropzoneHint": "MP3, WAV, FLAC • Elaborato con Demucs",
     "youtubeLabel": "Oppure importa da YouTube",
@@ -37,7 +38,9 @@
       "movingFiles": "Spostamento dei file...",
       "finalizing": "Finalizzazione...",
       "done": "Fatto!",
-      "error": "Separazione non riuscita"
+      "error": "Separazione non riuscita",
+      "separatingVocals": "Isolamento della voce (RoFormer)...",
+      "separatingInstruments": "Separazione di batteria e basso..."
     },
     "modes": {
       "title": "Modalità di separazione",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 strumenti",
         "desc": "+ chitarra e pianoforte"
+      },
+      "studio": {
+        "name": "Voce da studio",
+        "desc": "4 tracce · voce più pulita"
       },
       "download": "Primo utilizzo: download di ~{size} MB"
     }

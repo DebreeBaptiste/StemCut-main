@@ -11,6 +11,7 @@
     "processingInit": "初期化中...",
     "processingHint": "お使いのマシンによって1〜5分かかる場合があります",
     "processingHintHq": "高品質モード：通常の約4倍の時間がかかります",
+    "processingHintStudio": "スタジオボーカルモード：曲の長さの約3倍の時間がかかります",
     "dropzoneLabel": "オーディオファイルをドラッグ＆ドロップ",
     "dropzoneHint": "MP3、WAV、FLAC • Demucsで処理",
     "youtubeLabel": "またはYouTubeからインポート",
@@ -37,7 +38,9 @@
       "movingFiles": "ファイルを移動中...",
       "finalizing": "最終処理中...",
       "done": "完了！",
-      "error": "分離に失敗しました"
+      "error": "分離に失敗しました",
+      "separatingVocals": "ボーカルを分離中 (RoFormer)...",
+      "separatingInstruments": "ドラムとベースを分離中..."
     },
     "modes": {
       "title": "分離モード",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6楽器",
         "desc": "+ ギター・ピアノ"
+      },
+      "studio": {
+        "name": "スタジオボーカル",
+        "desc": "4トラック・最もクリアなボーカル"
       },
       "download": "初回のみ約{size} MBをダウンロード"
     }

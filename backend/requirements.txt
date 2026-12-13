@@ -11,5 +11,12 @@ torch==2.2.0
 numpy<2
 soundfile
 librosa>=0.10.0
+# Mode « Voix studio » (Mel-Band RoFormer, code dans roformer_vendor/).
+# rotary-embedding-torch >= 0.9 exige torch >= 2.4 : bloqué en 0.8.x tant que
+# torch reste en 2.2 (Mac Intel).
+einops>=0.7
+rotary-embedding-torch==0.8.9
+beartype
+packaging
 yt-dlp>=2026.3.17
 imageio-ffmpeg

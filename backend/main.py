@@ -1,3 +1,10 @@
+import os
+
+# Doit être défini avant le premier import de torch : les opérations absentes
+# du GPU des Mac (FFT de la STFT du RoFormer…) passent alors sur le CPU au lieu
+# de faire échouer toute la séparation.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+
 from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse

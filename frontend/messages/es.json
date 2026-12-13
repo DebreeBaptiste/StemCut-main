@@ -11,6 +11,7 @@
     "processingInit": "Inicializando...",
     "processingHint": "Esto puede tardar de 1 a 5 minutos según tu máquina",
     "processingHintHq": "Modo alta calidad: cuenta unas 4 veces el tiempo habitual",
+    "processingHintStudio": "Modo voz de estudio: cuenta unas 3× la duración de la canción",
     "dropzoneLabel": "Arrastra y suelta un archivo de audio",
     "dropzoneHint": "MP3, WAV, FLAC • Procesado con Demucs",
     "youtubeLabel": "O importa desde YouTube",
@@ -37,7 +38,9 @@
       "movingFiles": "Moviendo los archivos...",
       "finalizing": "Finalizando...",
       "done": "¡Listo!",
-      "error": "La separación ha fallado"
+      "error": "La separación ha fallado",
+      "separatingVocals": "Aislando la voz (RoFormer)...",
+      "separatingInstruments": "Separando batería y bajo..."
     },
     "modes": {
       "title": "Modo de separación",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 instrumentos",
         "desc": "+ guitarra y piano"
+      },
+      "studio": {
+        "name": "Voz de estudio",
+        "desc": "4 pistas · la voz más limpia"
       },
       "download": "Primer uso: descarga de ~{size} MB"
     }

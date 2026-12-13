@@ -11,6 +11,7 @@
     "processingInit": "Initializing...",
     "processingHint": "This may take 1 to 5 minutes depending on your machine",
     "processingHintHq": "High quality mode: count about 4× the usual time",
+    "processingHintStudio": "Studio vocals mode: allow about 3× the length of the track",
     "dropzoneLabel": "Drag and drop an audio file",
     "dropzoneHint": "MP3, WAV, FLAC • Processed via Demucs",
     "youtubeLabel": "Or import from YouTube",
@@ -37,7 +38,9 @@
       "movingFiles": "Moving files...",
       "finalizing": "Finalizing...",
       "done": "Done!",
-      "error": "Separation failed"
+      "error": "Separation failed",
+      "separatingVocals": "Isolating the vocals (RoFormer)...",
+      "separatingInstruments": "Separating drums and bass..."
     },
     "modes": {
       "title": "Separation mode",
@@ -52,6 +55,10 @@
       "six": {
         "name": "6 instruments",
         "desc": "+ guitar & piano"
+      },
+      "studio": {
+        "name": "Studio vocals",
+        "desc": "4 tracks · cleanest vocals"
       },
       "download": "First use: ~{size} MB download"
     }
