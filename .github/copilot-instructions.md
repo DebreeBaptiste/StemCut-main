@@ -122,7 +122,7 @@ interface PlayerState {
 - **Pas de backend cloud**: tout est local, pas de compte utilisateur
 - **Performance**: Demucs nécessite GPU pour traitement rapide (CPU = lent)
 - **Formats supportés**: MP3, WAV, FLAC (validation côté backend)
-- **Roadmap future**: note detection, playback speed control, packaging Tauri pour app desktop
+- **Roadmap future**: playback speed control, packaging Tauri pour app desktop
 
 ## Fichiers Clés (à créer)
 

@@ -10,6 +10,7 @@
     "processingDefault": "Demucsでステムを分離中...",
     "processingInit": "初期化中...",
     "processingHint": "お使いのマシンによって1〜5分かかる場合があります",
+    "processingHintHq": "高品質モード：通常の約4倍の時間がかかります",
     "dropzoneLabel": "オーディオファイルをドラッグ＆ドロップ",
     "dropzoneHint": "MP3、WAV、FLAC • Demucsで処理",
     "youtubeLabel": "またはYouTubeからインポート",
@@ -22,7 +23,7 @@
       "youtubeDownload": "YouTubeからダウンロード中...",
       "separationStart": "分離を開始しています...",
       "aiInit": "AIモジュールを読み込み中...",
-      "modelDownload": "Demucsモデルをダウンロード中（約85 MB）...",
+      "modelDownload": "AIモデルをダウンロード中（約{size} MB）...",
       "modelDownloadError": "モデルのダウンロードに失敗しました: {error}",
       "modelLoad": "Demucsモデルを読み込み中（{device}）...",
       "demucsStart": "Demucsを起動中（{device}）...",
@@ -37,6 +38,22 @@
       "finalizing": "最終処理中...",
       "done": "完了！",
       "error": "分離に失敗しました"
+    },
+    "modes": {
+      "title": "分離モード",
+      "fast": {
+        "name": "高速",
+        "desc": "4トラック · Demucs"
+      },
+      "hq": {
+        "name": "高品質",
+        "desc": "4トラック · 約4倍の時間"
+      },
+      "six": {
+        "name": "6楽器",
+        "desc": "+ ギター・ピアノ"
+      },
+      "download": "初回のみ約{size} MBをダウンロード"
     }
   },
   "mixer": {
@@ -44,9 +61,11 @@
     "stemDrums": "ドラム",
     "stemBass": "ベース",
     "stemOther": "その他",
+    "stemGuitar": "ギター",
+    "stemPiano": "ピアノ",
     "headerProject": "プロジェクト",
     "headerTitle": "マルチトラックミキサー",
-    "exportHint": "ミュートされたトラックはエクスポートで無音になります",
+    "exportHint": "エクスポートはミックス設定（音量・ミュート・ソロ）を反映します",
     "loadingWaveforms": "波形を読み込み中...",
     "exportDaw": "DAWエクスポート（ZIP）",
     "exportDawLoading": "DАWパック...",
@@ -67,7 +86,24 @@
     "toastDownload": "ダウンロード開始: {filename}",
     "toastExportError": "エクスポートエラー: {error}",
     "toastDawSaved": "DАWパックを保存しました: {filename}",
-    "toastDawError": "DAWエクスポートエラー: {error}"
+    "toastDawError": "DAWエクスポートエラー: {error}",
+    "keyTitle": "検出されたキー（推定）",
+    "keyUncertain": "不確かな結果",
+    "transposeTitle": "移調（半音）— ドラムは変更なし",
+    "transposeDown": "半音下げる",
+    "transposeUp": "半音上げる",
+    "transposeReset": "元のキーに戻す",
+    "transposing": "…",
+    "transposeError": "移調に失敗しました：{error}",
+    "exportFormatLabel": "ミックスの書き出し形式",
+    "exportNothing": "書き出す音がありません：すべてのトラックが無音です",
+    "presetsLabel": "プリセット",
+    "preset_all": "すべて",
+    "preset_karaoke": "カラオケ",
+    "preset_acapella": "アカペラ",
+    "preset_noDrums": "ドラムなし",
+    "preset_noBass": "ベースなし",
+    "preset_rhythm": "ドラム＋ベース"
   },
   "library": {
     "title": "マイライブラリ",

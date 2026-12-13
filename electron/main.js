@@ -11,11 +11,17 @@ const path = require("path");
 const fs = require("fs");
 const { spawn } = require("child_process");
 const http = require("http");
+const nodeNet = require("net");
+const crypto = require("crypto");
 const { pathToFileURL } = require("url");
 
 const ROOT = path.join(__dirname, "..");
 const VITE_DEV_PORT = 5173;
-const BACKEND_PORT = 8000;
+// Port choisi au premier démarrage du backend (port libre, 127.0.0.1 uniquement)
+// et jeton aléatoire régénéré à chaque lancement : le backend refuse tout appel
+// /api/* sans ce jeton. Les deux sont transmis au frontend via le preload.
+let backendPort = null;
+const BACKEND_TOKEN = crypto.randomBytes(32).toString("hex");
 const IS_DEV = !app.isPackaged;
 // En dev, STEMCUT_USE_DIST=1 charge frontend/dist (build Vite) au lieu du
 // serveur Vite — pratique pour tester le build de prod sans packager.
@@ -87,8 +93,28 @@ function copyDirRecursive(srcDir, destDir) {
 
 // ── Backend ───────────────────────────────────────────────────────────────────
 
-function startBackend(storageDir) {
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = nodeNet.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+async function startBackend(storageDir) {
   const storage = storageDir || getStorageDir();
+  // Au redémarrage (changement de dossier de stockage), on garde le même port :
+  // le frontend déjà chargé continue de pointer dessus.
+  if (backendPort === null) backendPort = await findFreePort();
+  const backendEnv = {
+    STEMCUT_STORAGE: storage,
+    STEMCUT_PORT: String(backendPort),
+    STEMCUT_TOKEN: BACKEND_TOKEN,
+  };
   let cmd, args, cwd, env;
 
   if (IS_DEV) {
@@ -104,7 +130,7 @@ function startBackend(storageDir) {
       "--host",
       "127.0.0.1",
       "--port",
-      String(BACKEND_PORT),
+      String(backendPort),
     ];
     cwd = path.join(ROOT, "backend");
     env = {
@@ -112,7 +138,7 @@ function startBackend(storageDir) {
       HOME: app.getPath("home"),
       TMPDIR: app.getPath("temp"),
       PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
-      STEMCUT_STORAGE: storage,
+      ...backendEnv,
     };
   } else if (process.platform === "win32") {
     const binDir = path.join(
@@ -123,7 +149,7 @@ function startBackend(storageDir) {
     cmd = path.join(binDir, "stemcut-backend.exe");
     args = [];
     cwd = binDir;
-    env = { ...process.env, STEMCUT_STORAGE: storage };
+    env = { ...process.env, ...backendEnv };
   } else {
     const binDir = path.join(
       process.resourcesPath,
@@ -138,7 +164,7 @@ function startBackend(storageDir) {
       HOME: app.getPath("home"),
       TMPDIR: app.getPath("temp"),
       PATH: process.env.PATH || "/usr/local/bin:/usr/bin:/bin",
-      STEMCUT_STORAGE: storage,
+      ...backendEnv,
     };
   }
 
@@ -182,7 +208,8 @@ function startBackend(storageDir) {
         return;
       }
       http
-        .get(`http://localhost:${BACKEND_PORT}`, () => {
+        // "/" n'exige pas de jeton (seules les routes /api/* sont protégées)
+        .get(`http://127.0.0.1:${backendPort}/`, () => {
           backendProcess.removeListener("exit", onExit);
           backendProcess.removeListener("error", onError);
           resolve();
@@ -272,11 +299,25 @@ async function createWindow() {
       process.platform === "darwin" ? "icon.icns" : "icon.png",
     ),
     webPreferences: {
-      contextIsolation: false,
+      // La page n'a accès ni à Node ni à ipcRenderer : uniquement à l'API
+      // minimale exposée par preload.js via contextBridge.
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
       preload: path.join(__dirname, "preload.js"),
     },
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     show: false,
+  });
+
+  // Jamais de nouvelle fenêtre ni de navigation hors de l'app : les liens
+  // externes (http/https) s'ouvrent dans le navigateur par défaut.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (!isTrustedUrl(url)) event.preventDefault();
   });
 
   mainWindow.loadURL(frontendUrl);
@@ -293,9 +334,55 @@ function killAll() {
 
 // ── IPC handlers ──────────────────────────────────────────────────────────────
 
-ipcMain.handle("get-storage-dir", () => getStorageDir());
+// Origines autorisées à parler au process principal : le frontend packagé,
+// et le serveur Vite en développement.
+function isTrustedUrl(url) {
+  try {
+    const u = new URL(url);
+    // Pas u.origin : pour un schéma non standard comme app://, Node renvoie "null".
+    if (u.protocol === "app:" && u.host === "stemcut") return true;
+    return (
+      USE_VITE_DEV_SERVER &&
+      u.protocol === "http:" &&
+      (u.hostname === "127.0.0.1" || u.hostname === "localhost") &&
+      u.port === String(VITE_DEV_PORT)
+    );
+  } catch {
+    return false;
+  }
+}
 
-ipcMain.handle("choose-storage-dir", async () => {
+function assertTrustedSender(event) {
+  const url = event.senderFrame?.url ?? "";
+  if (!isTrustedUrl(url)) {
+    throw new Error(`IPC refusé depuis une origine non autorisée : ${url}`);
+  }
+}
+
+// Enregistre un handler IPC qui rejette les appels d'origines non autorisées.
+function handle(channel, fn) {
+  ipcMain.handle(channel, (event, ...args) => {
+    assertTrustedSender(event);
+    return fn(event, ...args);
+  });
+}
+
+// Lu de façon synchrone par preload.js au chargement de la page.
+ipcMain.on("get-backend-config", (event) => {
+  try {
+    assertTrustedSender(event);
+    event.returnValue = {
+      url: `http://127.0.0.1:${backendPort}`,
+      token: BACKEND_TOKEN,
+    };
+  } catch {
+    event.returnValue = null;
+  }
+});
+
+handle("get-storage-dir", () => getStorageDir());
+
+handle("choose-storage-dir", async () => {
   const oldDir = getStorageDir();
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ["openDirectory", "createDirectory"],
@@ -319,19 +406,30 @@ ipcMain.handle("choose-storage-dir", async () => {
   return { newDir, oldDir };
 });
 
-ipcMain.handle("open-path", (_event, filePath) => shell.openPath(filePath));
+// Limité au dossier de stockage : shell.openPath sur un chemin arbitraire
+// pourrait lancer un exécutable.
+handle("open-path", (_event, filePath) => {
+  const storage = path.resolve(getStorageDir());
+  const target = path.resolve(String(filePath));
+  if (target !== storage && !target.startsWith(storage + path.sep)) {
+    throw new Error("Chemin non autorisé.");
+  }
+  return shell.openPath(target);
+});
 
-ipcMain.handle("get-downloads-dir", () => app.getPath("downloads"));
+handle("get-downloads-dir", () => app.getPath("downloads"));
 
-ipcMain.handle("save-download", async (_event, base64Data, filename) => {
+handle("save-download", async (_event, base64Data, filename) => {
   const downloadsDir = app.getPath("downloads");
-  const targetPath = path.join(downloadsDir, filename);
+  // basename : un nom comme "../../x" ne doit pas sortir du dossier Téléchargements
+  const safeName = path.basename(String(filename)) || "stemcut-export";
+  const targetPath = path.join(downloadsDir, safeName);
   const buffer = Buffer.from(base64Data, "base64");
   fs.writeFileSync(targetPath, buffer);
   return targetPath;
 });
 
-ipcMain.handle("migrate-storage-data", async (_event, fromDir, toDir) => {
+handle("migrate-storage-data", async (_event, fromDir, toDir) => {
   if (!fromDir || !toDir) {
     throw new Error("Dossiers source et destination requis.");
   }

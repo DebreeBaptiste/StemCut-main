@@ -13,6 +13,8 @@ import {
 declare global {
   interface Window {
     electronAPI?: {
+      /** Backend local : URL (port dynamique) + jeton d'authentification */
+      backend?: { url: string; token: string } | null;
       getStorageDir: () => Promise<string>;
       chooseStorageDir: () => Promise<
         { newDir: string; oldDir: string } | string | null
