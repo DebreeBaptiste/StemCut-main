@@ -455,6 +455,11 @@ handle("migrate-storage-data", async (_event, fromDir, toDir) => {
   for (const jobName of jobDirs) {
     const srcJob = path.join(source, jobName);
     const dstJob = path.join(target, jobName);
+    if (jobName === "tabs") {
+      // « Mes tablatures » : complète la liste si le dossier cible en a déjà une
+      copyDirRecursive(srcJob, dstJob);
+      continue;
+    }
     if (!fs.existsSync(dstJob)) {
       copyDirRecursive(srcJob, dstJob);
       movedJobs += 1;

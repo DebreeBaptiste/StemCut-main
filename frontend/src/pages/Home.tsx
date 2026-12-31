@@ -166,23 +166,24 @@ export default function HomePage() {
 
   return (
     <div
-      className='min-h-screen'
+      className='h-screen'
       style={{
         background:
-          'radial-gradient(ellipse at 50% 60%, #1a0a2e 0%, #0a0a12 60%)',
+          'radial-gradient(ellipse at 50% 60%, var(--glow) 0%, var(--bg) 60%)',
       }}
     >
       <Navbar />
 
-      <main className='flex flex-col items-center pt-32 pb-20 px-4'>
+      {/* Tout tient dans la fenêtre ; le défilement n'est qu'un filet de sécurité. */}
+      <main className='h-full overflow-y-auto flex flex-col items-center [justify-content:safe_center] pt-[104px] pb-5 short:pb-4 tiny:pb-2 px-4'>
         {/* Hero */}
-        <div className='text-center mb-10 max-w-xl'>
-          <h1 className='text-5xl font-extrabold leading-tight mb-4'>
+        <div className='text-center mb-5 short:mb-4 tiny:mb-2 max-w-3xl short:max-w-none flex-shrink-0'>
+          <h1 className='text-5xl short:text-3xl font-extrabold leading-tight short:leading-tight'>
             {t('heroPrefix')}{' '}
             <span className='bg-gradient-to-r from-violet-400 to-fuchsia-400 bg-clip-text text-transparent'>
               {t('heroHighlight')}
             </span>
-            <br />
+            <br className='short:hidden' />{' '}
             {t('heroSuffix')}
           </h1>
         </div>
@@ -191,14 +192,14 @@ export default function HomePage() {
         {state === 'processing' ? (
           <div
             className='w-full max-w-lg rounded-2xl p-8'
-            style={{ background: '#111118', border: '1px solid #1e1e2e' }}
+            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
           >
             <p className='text-center text-gray-300 mb-5 font-medium'>
               {progressMsg || t('processingDefault')}
             </p>
             <div
               className='w-full h-2 rounded-full mb-3'
-              style={{ background: '#2e2e4e' }}
+              style={{ background: 'var(--track)' }}
             >
               <div
                 className='h-2 rounded-full transition-all duration-500'
@@ -223,7 +224,7 @@ export default function HomePage() {
           <>
             {/* Mode de séparation */}
             <div
-              className='w-full max-w-lg mb-5'
+              className='w-full max-w-lg mb-4 short:mb-3 tiny:mb-2 flex-shrink-0'
               role='radiogroup'
               aria-label={t('modes.title')}
             >
@@ -240,18 +241,18 @@ export default function HomePage() {
                       role='radio'
                       aria-checked={selected}
                       onClick={() => chooseMode(id)}
-                      className='rounded-xl p-3 text-left transition-colors'
+                      className='rounded-xl p-3 tiny:py-2 text-left transition-colors'
                       style={{
-                        background: selected ? 'rgba(124,58,237,0.12)' : '#111118',
-                        border: `1px solid ${selected ? '#7c3aed' : '#1e1e2e'}`,
+                        background: selected ? 'rgba(124,58,237,0.12)' : 'var(--surface)',
+                        border: `1px solid ${selected ? '#7c3aed' : 'var(--line)'}`,
                       }}
                     >
-                      <div className='flex items-center gap-2 mb-1'>
+                      <div className='flex items-center gap-2 mb-1 tiny:mb-0.5'>
                         <Icon
                           size={14}
                           className={selected ? 'text-violet-400' : 'text-gray-500'}
                         />
-                        <span className='text-white text-sm font-medium'>
+                        <span className='text-ink text-sm font-medium'>
                           {t(`modes.${id}.name`)}
                         </span>
                       </div>
@@ -271,9 +272,9 @@ export default function HomePage() {
 
             {/* Drop zone */}
             <div
-              className='w-full max-w-lg rounded-2xl p-12 flex flex-col items-center gap-3 cursor-pointer transition-all duration-200 mb-5'
+              className='w-full max-w-lg rounded-2xl p-3 tiny:p-2 flex flex-col tiny:flex-row items-center justify-center gap-3 grow shrink-0 basis-auto max-h-56 cursor-pointer transition-colors duration-200 mb-4 short:mb-3 tiny:mb-2'
               style={{
-                border: `2px dashed ${isDragging ? '#7c3aed' : '#2e2e4e'}`,
+                border: `2px dashed ${isDragging ? '#7c3aed' : 'var(--line-2)'}`,
                 background: isDragging
                   ? 'rgba(124,58,237,0.05)'
                   : 'transparent',
@@ -287,19 +288,21 @@ export default function HomePage() {
               onClick={() => fileInputRef.current?.click()}
             >
               <div
-                className='w-14 h-14 rounded-2xl flex items-center justify-center'
+                className='w-14 h-14 tiny:w-10 tiny:h-10 tiny:rounded-xl rounded-2xl flex items-center justify-center flex-shrink-0'
                 style={{
                   background: 'linear-gradient(135deg, #7c3aed, #d946ef)',
                 }}
               >
                 <CloudUpload size={24} className='text-white' />
               </div>
-              <p className='text-white font-medium'>
-                {t('dropzoneLabel')}
-              </p>
-              <p className='text-gray-500 text-sm'>
-                {t('dropzoneHint')}
-              </p>
+              <div className='text-center tiny:text-left'>
+                <p className='text-ink font-medium'>
+                  {t('dropzoneLabel')}
+                </p>
+                <p className='text-gray-500 text-sm mt-3 tiny:mt-0'>
+                  {t('dropzoneHint')}
+                </p>
+              </div>
               <input
                 ref={fileInputRef}
                 type='file'
@@ -313,10 +316,10 @@ export default function HomePage() {
 
             {/* YouTube import */}
             <div
-              className='w-full max-w-lg rounded-2xl p-5'
-              style={{ background: '#111118', border: '1px solid #1e1e2e' }}
+              className='w-full max-w-lg rounded-2xl p-5 short:p-4 tiny:p-3 flex-shrink-0'
+              style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
             >
-              <p className='text-gray-500 text-xs mb-3 flex items-center gap-2'>
+              <p className='text-gray-500 text-xs mb-3 tiny:mb-2 flex items-center gap-2'>
                 {/* lucide 1.x n'a plus d'icônes de marques (Youtube) */}
                 <SquarePlay size={14} className='text-red-500' />
                 {t('youtubeLabel')}
@@ -328,8 +331,8 @@ export default function HomePage() {
                   value={ytUrl}
                   onChange={(e) => setYtUrl(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleYoutubeImport()}
-                  className='flex-1 rounded-lg px-3 py-2 text-sm text-white outline-none'
-                  style={{ background: '#0d0d18', border: '1px solid #2e2e4e' }}
+                  className='flex-1 rounded-lg px-3 py-2 text-sm text-ink outline-none'
+                  style={{ background: 'var(--panel)', border: '1px solid var(--line-2)' }}
                 />
                 <button
                   onClick={handleYoutubeImport}
@@ -345,7 +348,7 @@ export default function HomePage() {
             </div>
 
             {error && (
-              <p className='mt-4 text-red-400 text-sm text-center'>{error}</p>
+              <p className='mt-4 short:mt-2 text-red-400 text-sm text-center'>{error}</p>
             )}
           </>
         )}

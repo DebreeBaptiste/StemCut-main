@@ -19,11 +19,11 @@ export default function LanguageSelector() {
     <select
       value={locale}
       onChange={(e) => setLocale(e.target.value as Locale)}
-      className="bg-transparent text-gray-400 hover:text-white text-xs rounded-lg px-2 py-1 outline-none cursor-pointer transition-colors"
-      style={{ border: '1px solid #2e2e4e', background: '#0d0d18' }}
+      className="bg-transparent text-gray-400 hover:text-ink text-xs rounded-lg px-2 py-1 outline-none cursor-pointer transition-colors"
+      style={{ border: '1px solid var(--line-2)', background: 'var(--panel)' }}
     >
       {LOCALES.map((l) => (
-        <option key={l} value={l} style={{ background: '#111118' }}>
+        <option key={l} value={l} style={{ background: 'var(--surface)' }}>
           {LOCALE_LABELS[l]}
         </option>
       ))}

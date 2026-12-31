@@ -1,3 +1,5 @@
+import type { TabAnchor, WrittenTab } from "@/lib/tabSync";
+
 // Dans Electron (prod : app://stemcut, dev : serveur Vite), le preload expose
 // l'URL du backend (port libre choisi au lancement) et un jeton à joindre à
 // chaque appel. Hors Electron (navigateur), /api/* passe par le proxy Vite,
@@ -273,4 +275,104 @@ export async function transposeStems(
 
 export function stemStreamUrl(jobId: string, stem: string): string {
   return mediaUrl(`/api/stream/${jobId}/${stem}.mp3`);
+}
+
+// ── Tablature attachée à un morceau ───────────────────────────────────────────
+
+export const TAB_EXTENSIONS = [".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".musicxml", ".mxl", ".xml"];
+
+export interface TabMeta {
+  filename: string;
+  track: number | null;
+  anchors: TabAnchor[];
+}
+
+/** Tablature du morceau, ou null s'il n'y en a pas. */
+export async function getTab(
+  jobId: string,
+): Promise<{ data: Uint8Array; meta: TabMeta } | null> {
+  const res = await apiFetch(`/api/jobs/${jobId}/tab`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(await res.text());
+  const meta: TabMeta = await res.json();
+  const file = await apiFetch(`/api/jobs/${jobId}/tab/file`);
+  if (!file.ok) throw new Error(await file.text());
+  return { data: new Uint8Array(await file.arrayBuffer()), meta };
+}
+
+export async function uploadTab(jobId: string, file: File): Promise<TabMeta> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await apiFetch(`/api/jobs/${jobId}/tab`, { method: "PUT", body });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function saveTabMeta(
+  jobId: string,
+  patch: Partial<Pick<TabMeta, "track" | "anchors">>,
+): Promise<void> {
+  const res = await apiFetch(`/api/jobs/${jobId}/tab`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+/** Instant (s) de chaque mesure dans le morceau, ou null si la tablature n'y ressemble pas. */
+export async function alignTab(jobId: string, tab: WrittenTab): Promise<number[] | null> {
+  const res = await apiFetch(`/api/jobs/${jobId}/tab/align`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(tab),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()).times;
+}
+
+// ── « Mes tablatures » : tablatures seules, sans morceau ──────────────────────
+
+export interface SavedTab {
+  id: string;
+  filename: string;
+  title: string;
+  artist: string;
+  track: number | null;
+}
+
+export async function listTabs(): Promise<SavedTab[]> {
+  const res = await apiFetch(`/api/tabs`);
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()).tabs;
+}
+
+export async function addTab(file: File, title: string, artist: string): Promise<SavedTab> {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("title", title);
+  body.append("artist", artist);
+  const res = await apiFetch(`/api/tabs`, { method: "POST", body });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+export async function getSavedTabFile(id: string): Promise<Uint8Array> {
+  const res = await apiFetch(`/api/tabs/${id}/file`);
+  if (!res.ok) throw new Error(await res.text());
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export async function saveTabTrack(id: string, track: number): Promise<void> {
+  const res = await apiFetch(`/api/tabs/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ track }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function deleteTab(id: string): Promise<void> {
+  const res = await apiFetch(`/api/tabs/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await res.text());
 }

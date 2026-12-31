@@ -2,10 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Toutes les couleurs qui changent avec le thème sont ici. Les teintes au format
+   « r g b » alimentent les classes Tailwind (text-gray-400…, voir tailwind.config). */
 :root {
   --bg: #0a0a12;
+  --panel: #0d0d18;
   --surface: #111118;
-  --border: #1e1e2e;
+  --hover: #16161f;
+  --control: #1e1e2e;
+  --button: #1f2937;
+  --track: #2e2e4e;
+  --line: #1e1e2e;
+  --line-2: #2e2e4e;
+  --line-3: #374151;
+  --ink: #ffffff;
+  --tint: rgba(255, 255, 255, 0.05);
+  --shadow: rgba(0, 0, 0, 0.5);
+  --glow: #1a0a2e;
+  --metro: #818cf8;
+  --loop: #fbbf24;
+  --ok-bg: #1a2e1a;
+  --ok-ink: #86efac;
+  --bad-bg: #2e1a1a;
+  --bad-ink: #fca5a5;
+
+  --gray-300: 209 213 219;
+  --gray-400: 156 163 175;
+  --gray-500: 107 114 128;
+  --gray-600: 75 85 99;
+  --violet-300: 196 181 253;
+  --violet-400: 167 139 250;
+  --fuchsia-400: 232 121 249;
+  --green-300: 134 239 172;
+  --green-400: 74 222 128;
+  --red-300: 252 165 165;
+  --red-400: 248 113 113;
+  --yellow-400: 250 204 21;
+  --amber-300: 252 211 77;
+  --amber-400: 251 191 36;
+
+  /* Frise et manche */
+  --cell: #1a1a26;
+  --row-active: #251a45;
+  --marker: rgba(255, 255, 255, 0.15);
+  --neck: #1a1a26;
+  --neck-head: #2a2a3c;
+  --neck-nut: #d1d5db;
+  --neck-fret: #6b7280;
+  --neck-string: #9ca3af;
+  --neck-inlay: #4b5563;
+  --neck-dead: #6b7280;
+}
+
+:root[data-theme='light'] {
+  --bg: #f3f3f8;
+  --panel: #fafafd;
+  --surface: #ffffff;
+  --hover: #f4f1fd;
+  --control: #e7e7f0;
+  --button: #e7e7f0;
+  --track: #cdcddd;
+  --line: #dfdfea;
+  --line-2: #c4c4d6;
+  --line-3: #c4c4d6;
+  --ink: #1a1a26;
+  --tint: rgba(20, 20, 50, 0.06);
+  --shadow: rgba(30, 30, 60, 0.18);
+  --glow: #e6dafd;
+  --metro: #4f46e5;
+  --loop: #b45309;
+  --ok-bg: #e8f7ec;
+  --ok-ink: #166534;
+  --bad-bg: #fdecec;
+  --bad-ink: #b91c1c;
+
+  --gray-300: 55 55 75;
+  --gray-400: 80 80 104;
+  --gray-500: 94 94 118;
+  --gray-600: 104 104 128;
+  --violet-300: 109 40 217;
+  --violet-400: 124 58 237;
+  --fuchsia-400: 192 38 211;
+  --green-300: 22 101 52;
+  --green-400: 21 128 61;
+  --red-300: 185 28 28;
+  --red-400: 220 38 38;
+  --yellow-400: 161 98 7;
+  --amber-300: 146 64 14;
+  --amber-400: 180 83 9;
+
+  --cell: #e4e4ee;
+  --row-active: #e6dcfd;
+  --marker: rgba(20, 20, 50, 0.12);
+  --neck: #ebebf3;
+  --neck-head: #d9d9e6;
+  --neck-nut: #55556b;
+  --neck-fret: #a9a9bd;
+  --neck-string: #77778d;
+  --neck-inlay: #bcbccf;
+  --neck-dead: #a3a3b8;
 }
 
 * {
@@ -14,7 +109,7 @@
 
 body {
   background-color: var(--bg);
-  color: white;
+  color: var(--ink);
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   min-height: 100vh;
 }
@@ -35,7 +130,7 @@ body {
   background: var(--bg);
 }
 ::-webkit-scrollbar-thumb {
-  background: #2e2e4e;
+  background: var(--track);
   border-radius: 3px;
 }
 
@@ -45,7 +140,7 @@ input[type='range'] {
   appearance: none;
   height: 4px;
   border-radius: 2px;
-  background: #2e2e4e;
+  background: var(--track);
   outline: none;
   cursor: pointer;
 }
@@ -68,7 +163,7 @@ input[type='range']::-webkit-slider-thumb {
 input[type='range']::-moz-range-track {
   height: 4px;
   border-radius: 2px;
-  background: #2e2e4e;
+  background: var(--track);
 }
 
 input[type='range']::-moz-range-thumb {
@@ -79,3 +174,8 @@ input[type='range']::-moz-range-thumb {
   cursor: pointer;
   border: none;
 }
+
+/* Tablature (alphaTab) : curseurs et passage sélectionné */
+.at-cursor-bar { background: rgba(124, 58, 237, 0.16); }
+.at-cursor-beat { background: #d946ef; width: 3px; }
+.at-selection div { background: rgba(251, 191, 36, 0.18); }

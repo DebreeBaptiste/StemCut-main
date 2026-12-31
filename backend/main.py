@@ -9,9 +9,11 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
-from typing import Dict, Literal, Optional, List
+from typing import Dict, Literal, Optional, List, Tuple
 import sys
+import time
 import uuid
+import hashlib
 import hmac
 import os
 import shutil
@@ -775,6 +777,188 @@ async def rename_job(job_id: str, body: RenameRequest):
     data = _update_progress(job_dir, {"name": body.name.strip(), "job_id": stored_id})
 
     return {"job_id": job_id, "name": data["name"]}
+
+
+# ── Tablature attachée au morceau ─────────────────────────────────────────────
+# tab.<ext> : fichier d'origine, jamais modifié. tab.json : nom, piste affichée
+# et repères de calage. Le contenu n'est lu que par le frontend (alphaTab).
+
+_TAB_EXTENSIONS = {".gp", ".gp3", ".gp4", ".gp5", ".gpx", ".musicxml", ".mxl", ".xml"}
+_TAB_MAX_BYTES = 20 * 1024 * 1024
+
+
+class TabAnchor(BaseModel):
+    bar: int
+    occurrence: int = 0
+    time: float
+
+
+class TabMetaPatch(BaseModel):
+    track: Optional[int] = None
+    anchors: Optional[List[TabAnchor]] = None
+
+
+def _read_tab_meta(job_dir: Path) -> dict:
+    meta_file = job_dir / "tab.json"
+    if not meta_file.exists():
+        raise HTTPException(status_code=404, detail="No tab for this job")
+    with open(meta_file, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _write_tab_meta(job_dir: Path, meta: dict) -> None:
+    tmp = job_dir / "tab.json.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(meta, f)
+    os.replace(tmp, job_dir / "tab.json")
+
+
+async def _read_tab_upload(file: UploadFile) -> tuple:
+    """(nom, extension, contenu) d'une tablature envoyée, après contrôle."""
+    filename = Path(file.filename or "").name
+    ext = Path(filename).suffix.lower()
+    if ext not in _TAB_EXTENSIONS:
+        raise HTTPException(status_code=400, detail=f"Unsupported tab format: {ext}")
+    content = await file.read(_TAB_MAX_BYTES + 1)
+    if len(content) > _TAB_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Tab file too large")
+    return filename, ext, content
+
+
+@app.get("/api/jobs/{job_id}/tab")
+async def get_tab_meta(job_id: str):
+    return _read_tab_meta(_require_job_dir(job_id))
+
+
+@app.get("/api/jobs/{job_id}/tab/file")
+async def get_tab_file(job_id: str):
+    job_dir = _require_job_dir(job_id)
+    path = job_dir / f"tab{_read_tab_meta(job_dir)['ext']}"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Tab file not found")
+    return FileResponse(path, media_type="application/octet-stream")
+
+
+@app.put("/api/jobs/{job_id}/tab")
+async def put_tab(job_id: str, file: UploadFile = File(...)):
+    """Attache une tablature au morceau (remplace la précédente et son calage)."""
+    job_dir = _require_job_dir(job_id)
+    filename, ext, content = await _read_tab_upload(file)
+    (job_dir / f"tab{ext}").write_bytes(content)
+    meta = {"filename": filename, "ext": ext, "track": None, "anchors": []}
+    _write_tab_meta(job_dir, meta)
+    return meta
+
+
+class TabAlignRequest(BaseModel):
+    # Secondes au tempo écrit : [début, fin, hauteur MIDI, batterie (0/1)]
+    notes: List[Tuple[float, float, int, int]]
+    # Début de chaque mesure jouée (reprises dépliées), puis la fin
+    bars: List[float]
+
+
+@app.post("/api/jobs/{job_id}/tab/align")
+def align_tab(job_id: str, body: TabAlignRequest):
+    """Cherche la tablature dans l'enregistrement : instant de chaque mesure."""
+    from tab_align import align_job
+
+    job_dir = _require_job_dir(job_id)
+    if len(body.bars) < 3 or any(b <= a for a, b in zip(body.bars, body.bars[1:])):
+        raise HTTPException(status_code=400, detail="Invalid bars")
+    try:
+        notes = [(a, b, p, bool(d)) for a, b, p, d in body.notes]
+        return align_job(job_dir, _job_stems(job_dir), notes, body.bars)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+
+
+@app.patch("/api/jobs/{job_id}/tab")
+async def patch_tab(job_id: str, body: TabMetaPatch):
+    job_dir = _require_job_dir(job_id)
+    meta = {**_read_tab_meta(job_dir), **body.model_dump(exclude_none=True)}
+    _write_tab_meta(job_dir, meta)
+    return meta
+
+
+# ── « Mes tablatures » : tablatures seules, sans morceau ──────────────────────
+# tabs/<id>/ contient les mêmes fichiers que ci-dessus. L'id vient du contenu :
+# rouvrir le même fichier ne crée pas de doublon.
+
+_TABS_DIR = STORAGE_DIR / "tabs"
+_TAB_ID_RE = re.compile(r"[0-9a-f]{16}")
+
+
+class SavedTabPatch(BaseModel):
+    track: Optional[int] = None
+
+
+def _require_tab_dir(tab_id: str) -> Path:
+    tab_dir = _TABS_DIR / tab_id
+    if not _TAB_ID_RE.fullmatch(tab_id) or not tab_dir.is_dir():
+        raise HTTPException(status_code=404, detail="Tab not found")
+    return tab_dir
+
+
+@app.get("/api/tabs")
+async def list_tabs():
+    """Tablatures enregistrées, la dernière ouverte en premier."""
+    tabs = []
+    for tab_dir in _TABS_DIR.iterdir() if _TABS_DIR.is_dir() else []:
+        if not _TAB_ID_RE.fullmatch(tab_dir.name):
+            continue
+        try:
+            tabs.append({**_read_tab_meta(tab_dir), "id": tab_dir.name})
+        except (HTTPException, ValueError, OSError) as e:
+            logging.warning("Tablature illisible ignorée (%s) : %s", tab_dir.name, e)
+    tabs.sort(key=lambda t: t.get("opened_at", 0), reverse=True)
+    return {"tabs": tabs}
+
+
+@app.post("/api/tabs")
+async def add_tab(
+    file: UploadFile = File(...), title: str = Form(""), artist: str = Form("")
+):
+    filename, ext, content = await _read_tab_upload(file)
+    tab_id = hashlib.sha256(content).hexdigest()[:16]
+    tab_dir = _TABS_DIR / tab_id
+    tab_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        track = _read_tab_meta(tab_dir).get("track")
+    except (HTTPException, ValueError):
+        track = None
+    (tab_dir / f"tab{ext}").write_bytes(content)
+    meta = {
+        "filename": filename, "ext": ext, "title": title.strip(), "artist": artist.strip(),
+        "track": track, "opened_at": time.time(),
+    }
+    _write_tab_meta(tab_dir, meta)
+    return {**meta, "id": tab_id}
+
+
+@app.get("/api/tabs/{tab_id}/file")
+async def get_saved_tab_file(tab_id: str):
+    """Fichier d'une tablature enregistrée ; la remonte en tête de liste."""
+    tab_dir = _require_tab_dir(tab_id)
+    meta = _read_tab_meta(tab_dir)
+    path = tab_dir / f"tab{meta['ext']}"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Tab file not found")
+    _write_tab_meta(tab_dir, {**meta, "opened_at": time.time()})
+    return FileResponse(path, media_type="application/octet-stream")
+
+
+@app.patch("/api/tabs/{tab_id}")
+async def patch_saved_tab(tab_id: str, body: SavedTabPatch):
+    tab_dir = _require_tab_dir(tab_id)
+    meta = {**_read_tab_meta(tab_dir), **body.model_dump(exclude_none=True)}
+    _write_tab_meta(tab_dir, meta)
+    return {**meta, "id": tab_id}
+
+
+@app.delete("/api/tabs/{tab_id}")
+async def delete_saved_tab(tab_id: str):
+    shutil.rmtree(_require_tab_dir(tab_id))
+    return {"status": "deleted", "id": tab_id}
 
 
 @app.delete("/api/jobs/{job_id}")
