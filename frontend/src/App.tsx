@@ -1,9 +1,21 @@
-import { HashRouter, Routes, Route } from 'react-router'
+import { useEffect } from 'react'
+import { HashRouter, Routes, Route, useNavigate } from 'react-router'
 import { LocaleProvider } from '@/lib/locale'
 import HomePage from '@/pages/Home'
 import BibliothequePage from '@/pages/Library'
 import MixerPage from '@/pages/Mixer'
 import TabsPage from '@/pages/Tabs'
+
+/** Tablature ouverte par un double-clic : amène sur la page qui sait la lire. */
+function GoToOpenedTabs() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const go = () => navigate('/tablatures')
+    window.electronAPI?.hasTabsToOpen?.().then((some) => some && go()).catch(() => {})
+    return window.electronAPI?.onTabsToOpen?.(go)
+  }, [navigate])
+  return null
+}
 
 // HashRouter : l'app est chargée depuis un protocole custom (app://) dans
 // Electron, sans serveur pour réécrire les URLs → le routing reste dans le hash.
@@ -17,6 +29,7 @@ export default function App() {
       />
       <LocaleProvider>
         <HashRouter>
+          <GoToOpenedTabs />
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/bibliotheque" element={<BibliothequePage />} />

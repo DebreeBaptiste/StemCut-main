@@ -15,4 +15,19 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getDownloadsDir: () => ipcRenderer.invoke("get-downloads-dir"),
   migrateStorageData: (fromDir, toDir) =>
     ipcRenderer.invoke("migrate-storage-data", fromDir, toDir),
+  tabLibrary: {
+    status: () => ipcRenderer.invoke("tab-library-status"),
+    choose: () => ipcRenderer.invoke("tab-library-choose"),
+    refresh: () => ipcRenderer.invoke("tab-library-refresh"),
+    forget: () => ipcRenderer.invoke("tab-library-forget"),
+    search: (query) => ipcRenderer.invoke("tab-library-search", query),
+    read: (file) => ipcRenderer.invoke("tab-library-read", file),
+  },
+  hasTabsToOpen: () => ipcRenderer.invoke("has-tabs-to-open"),
+  takeTabsToOpen: () => ipcRenderer.invoke("take-tabs-to-open"),
+  onTabsToOpen: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on("tabs-to-open", listener);
+    return () => ipcRenderer.removeListener("tabs-to-open", listener);
+  },
 });

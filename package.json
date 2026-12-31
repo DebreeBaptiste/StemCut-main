@@ -23,6 +23,7 @@
     "files": [
       "electron/main.js",
       "electron/preload.js",
+      "electron/tab-library.js",
       "electron/icons/**"
     ],
     "mac": {
@@ -32,6 +33,22 @@
         "dmg"
       ],
       "notarize": false,
+      "fileAssociations": [
+        {
+          "name": "Tablature",
+          "ext": [
+            "gp",
+            "gp3",
+            "gp4",
+            "gp5",
+            "gpx",
+            "musicxml",
+            "mxl"
+          ],
+          "role": "Viewer",
+          "rank": "Alternate"
+        }
+      ],
       "hardenedRuntime": true,
       "gatekeeperAssess": false,
       "entitlements": "scripts/entitlements.mac.plist",
@@ -70,6 +87,7 @@
       ]
     },
     "nsis": {
+      "include": "scripts/installer.nsh",
       "runAfterFinish": true
     }
   },

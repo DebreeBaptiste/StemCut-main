@@ -14,6 +14,7 @@ const http = require("http");
 const nodeNet = require("net");
 const crypto = require("crypto");
 const { pathToFileURL } = require("url");
+const { TabLibrary, isTabFile, readTabFile } = require("./tab-library");
 
 const ROOT = path.join(__dirname, "..");
 const VITE_DEV_PORT = 5173;
@@ -327,6 +328,31 @@ async function createWindow() {
   });
 }
 
+// Ouvre la fenêtre, ou ramène au premier plan celle qui existe. Un double-clic
+// et « activate » peuvent arriver ensemble : un seul démarrage à la fois.
+let opening = null;
+function openWindow() {
+  if (mainWindow) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    return;
+  }
+  if (opening) return;
+  opening = createWindow()
+    .catch((err) => {
+      const logPath = path.join(getStorageDir(), "stemcut.log");
+      dialog.showErrorBox(
+        "StemCut — Erreur au démarrage",
+        `L'application n'a pas pu démarrer.\n\n${err.message}\n\nJournal : ${logPath}`,
+      );
+      app.quit();
+    })
+    .finally(() => {
+      opening = null;
+    });
+}
+
 function killAll() {
   if (backendProcess) backendProcess.kill();
   if (frontendProcess) frontendProcess.kill();
@@ -469,23 +495,93 @@ handle("migrate-storage-data", async (_event, fromDir, toDir) => {
   return { movedJobs, source, target };
 });
 
+// ── Bibliothèque de tablatures ────────────────────────────────────────────────
+
+let tabLibrary = null;
+function getTabLibrary() {
+  tabLibrary ??= new TabLibrary(
+    path.join(app.getPath("userData"), "tab-library.json"),
+  );
+  return tabLibrary;
+}
+
+handle("tab-library-status", () => getTabLibrary().status());
+handle("tab-library-search", (_event, query) =>
+  getTabLibrary().search(String(query)),
+);
+handle("tab-library-read", (_event, file) => getTabLibrary().read(String(file)));
+handle("tab-library-refresh", () => {
+  void getTabLibrary().scan();
+  return getTabLibrary().status();
+});
+handle("tab-library-forget", () => {
+  getTabLibrary().setDir(null);
+  return getTabLibrary().status();
+});
+handle("tab-library-choose", async () => {
+  const library = getTabLibrary();
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ["openDirectory"],
+    defaultPath: library.dir ?? undefined,
+  });
+  if (!result.canceled && result.filePaths.length) {
+    library.setDir(result.filePaths[0]);
+  }
+  return library.status();
+});
+
+// ── Tablatures ouvertes depuis le Finder ou l'Explorateur ─────────────────────
+
+let filesToOpen = [];
+
+function openTabFiles(files) {
+  const tabs = files.filter(isTabFile);
+  filesToOpen.push(...tabs);
+  if (!app.isReady()) return; // au lancement : la page les demandera
+  openWindow();
+  if (tabs.length) mainWindow?.webContents.send("tabs-to-open");
+}
+
+handle("has-tabs-to-open", () => filesToOpen.length > 0);
+handle("take-tabs-to-open", async () => {
+  const files = filesToOpen;
+  filesToOpen = [];
+  return Promise.all(
+    files.map((file) =>
+      readTabFile(file).catch(() => ({ name: path.basename(file), data: null })),
+    ),
+  );
+});
+
+// macOS ; peut arriver avant « ready »
+app.on("open-file", (event, file) => {
+  event.preventDefault();
+  openTabFiles([file]);
+});
+
 // ── App lifecycle ─────────────────────────────────────────────────────────────
 
 app.setName("StemCut");
 
+// Windows : le double-clic relance l'app avec le fichier en argument. La
+// seconde instance passe la main à la première et s'arrête.
+const isFirstInstance =
+  process.platform === "darwin" || app.requestSingleInstanceLock();
+if (process.platform !== "darwin") {
+  openTabFiles(process.argv.slice(1));
+  app.on("second-instance", (_event, argv, cwd) => {
+    openTabFiles(argv.slice(1).map((arg) => path.resolve(cwd, arg)));
+  });
+}
+if (!isFirstInstance) app.quit();
+
 app.whenReady().then(() => {
+  if (!isFirstInstance) return;
   if (process.platform === "darwin") {
     app.dock.setIcon(path.join(__dirname, "icons", "icon.png"));
   }
   registerAppProtocol();
-  createWindow().catch((err) => {
-    const logPath = path.join(getStorageDir(), "stemcut.log");
-    dialog.showErrorBox(
-      "StemCut — Erreur au démarrage",
-      `L'application n'a pas pu démarrer.\n\n${err.message}\n\nJournal : ${logPath}`,
-    );
-    app.quit();
-  });
+  openWindow();
 });
 
 app.on("window-all-closed", () => {
@@ -496,5 +592,5 @@ app.on("window-all-closed", () => {
 app.on("before-quit", killAll);
 
 app.on("activate", () => {
-  if (mainWindow === null) createWindow();
+  if (app.isReady() && !mainWindow) openWindow();
 });
