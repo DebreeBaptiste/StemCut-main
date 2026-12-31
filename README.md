@@ -106,6 +106,7 @@ npm run electron:build:windows
 3. **Play** — Contrôlez les 4 stems (vocals, drums, bass, other)
 4. **Export** — Téléchargez votre mix personnalisé
 5. **Tablatures** — Ouvrez un fichier Guitar Pro (GP3 à GP8) ou MusicXML, seul dans « Mes tablatures » ou calé sur un morceau dans le mixeur
+6. **Dossier de tablatures** — Choisissez votre dossier dans « Mes tablatures » et cherchez dedans ; rien n'est copié. Un double-clic sur un fichier ouvre aussi StemCut
 
 ## Structure
 

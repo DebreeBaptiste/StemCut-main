@@ -11,6 +11,7 @@ import {
   SunMoon,
 } from "lucide-react";
 
+import type { OpenedTab, TabLibraryApi } from "@/lib/tabLibrary";
 import { setTheme, THEMES, useTheme } from "@/lib/theme";
 
 declare global {
@@ -29,6 +30,11 @@ declare global {
         fromDir: string,
         toDir: string,
       ) => Promise<{ movedJobs: number; source: string; target: string }>;
+      tabLibrary?: TabLibraryApi;
+      /** Tablatures ouvertes par un double-clic dans le Finder ou l'Explorateur */
+      hasTabsToOpen?: () => Promise<boolean>;
+      takeTabsToOpen?: () => Promise<OpenedTab[]>;
+      onTabsToOpen?: (callback: () => void) => () => void;
     };
   }
 }
