@@ -3,6 +3,7 @@ import { LocaleProvider } from '@/lib/locale'
 import HomePage from '@/pages/Home'
 import BibliothequePage from '@/pages/Library'
 import MixerPage from '@/pages/Mixer'
+import TabsPage from '@/pages/Tabs'
 
 // HashRouter : l'app est chargée depuis un protocole custom (app://) dans
 // Electron, sans serveur pour réécrire les URLs → le routing reste dans le hash.
@@ -19,6 +20,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/bibliotheque" element={<BibliothequePage />} />
+            <Route path="/tablatures" element={<TabsPage />} />
             <Route path="/mixer/:jobId" element={<MixerPage />} />
           </Routes>
         </HashRouter>

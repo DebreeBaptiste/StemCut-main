@@ -105,6 +105,7 @@ npm run electron:build:windows
 2. **Wait** — Demucs traite l'audio (30 s – 2 min selon la machine)
 3. **Play** — Contrôlez les 4 stems (vocals, drums, bass, other)
 4. **Export** — Téléchargez votre mix personnalisé
+5. **Tablatures** — Ouvrez un fichier Guitar Pro (GP3 à GP8) ou MusicXML, seul dans « Mes tablatures » ou calé sur un morceau dans le mixeur
 
 ## Structure
 
@@ -114,6 +115,7 @@ stemcut/
 │   ├── main.py               # API endpoints FastAPI
 │   ├── demucs_processor.py   # Séparation (subprocess dev / API prod)
 │   ├── export_mixer.py       # Export mix personnalisé
+│   ├── tab_align.py          # Calage automatique d'une tablature sur un morceau
 │   ├── server_entry.py       # Point d'entrée PyInstaller
 │   └── stemcut_backend.spec  # Spec PyInstaller
 ├── frontend/                 # React + Vite + Tailwind (SPA statique)
@@ -129,6 +131,7 @@ stemcut/
 
 - **Backend** : FastAPI, Demucs, PyDub, yt-dlp, imageio-ffmpeg
 - **Frontend** : React, Vite, React Router, use-intl, TypeScript, Tailwind CSS
+- **Tablatures** : alphaTab (MPL-2.0, <https://github.com/CoderLine/alphaTab>), police Bravura (OFL 1.1), sons GeneralUser GS ; licences dans `frontend/public/licenses/`
 - **ML** : Demucs (Meta Research) — séparation en 4 stems
 - **Packaging** : Electron, PyInstaller (backend autonome)
 

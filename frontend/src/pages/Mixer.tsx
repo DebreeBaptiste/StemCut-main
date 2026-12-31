@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useTranslations } from "use-intl";
 import {
@@ -9,6 +9,7 @@ import {
   Repeat,
   Timer,
   FolderArchive,
+  FileMusic,
   Music,
 } from "lucide-react";
 import WaveTrack, { type WaveTrackHandle } from "@/components/WaveTrack";
@@ -19,6 +20,12 @@ import {
   getBpm,
   getKey,
   transposeStems,
+  getTab,
+  uploadTab,
+  saveTabMeta,
+  alignTab,
+  TAB_EXTENSIONS,
+  type TabMeta,
   MAX_SEMITONES,
   type ExportFormat,
   type MusicKey,
@@ -27,6 +34,11 @@ import {
 import { formatKey } from "@/lib/musicKey";
 import { useLocaleContext } from "@/lib/locale";
 import { useMetronome } from "@/hooks/useMetronome";
+import { useSpacebar } from "@/hooks/useSpacebar";
+import type { WrittenTab } from "@/lib/tabSync";
+
+// Chargé à la demande : alphaTab pèse plus que tout le reste de l'interface.
+const TabPlayer = lazy(() => import("@/components/TabPlayer"));
 
 // Les pistes dépendent du mode de séparation du job (4 ou 6) : la liste vient
 // du backend (getStems), dans l'ordre d'affichage.
@@ -81,6 +93,7 @@ export default function MixerPage() {
   const { jobId = "" } = useParams<{ jobId: string }>();
   const navigate = useNavigate();
   const t = useTranslations("mixer");
+  const tTabs = useTranslations("tabs");
 
   const stemLabel = (key: StemKey): string => {
     const msgKey = `stem${key[0].toUpperCase()}${key.slice(1)}`;
@@ -152,6 +165,11 @@ export default function MixerPage() {
   const { locale } = useLocaleContext();
   const currentTimeRef = useRef(0);
 
+  // Tablature attachée au morceau
+  const [tab, setTab] = useState<{ data: Uint8Array; meta: TabMeta } | null>(null);
+  const [tabMode, setTabMode] = useState(false);
+  const tabInputRef = useRef<HTMLInputElement>(null);
+
   // Loop state
   const [loopMode, setLoopMode] = useState(false);
   const [loopStart, setLoopStart] = useState<number | null>(null);
@@ -186,6 +204,14 @@ export default function MixerPage() {
       .then(({ stems }) => setStems(stems))
       .catch(() => setLoadError(t("loadError")));
   }, [jobId, t]);
+
+  useEffect(() => {
+    getTab(jobId)
+      .then((loaded) => {
+        setTab(loaded);
+      })
+      .catch(() => setTab(null));
+  }, [jobId]);
 
   // Fetch BPM once stems are loaded
   useEffect(() => {
@@ -365,6 +391,8 @@ export default function MixerPage() {
     }
   }, [isPlaying]);
 
+  useSpacebar(togglePlay, allReady);
+
   const setSpeedAll = useCallback((r: number) => {
     setSpeed(r);
     stemKeysRef.current.forEach((key) => waveRefs.current[key]?.setPlaybackRate(r));
@@ -377,6 +405,47 @@ export default function MixerPage() {
     stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(t / dur));
     setCurrentTime(t);
   }, []);
+
+  const importTab = useCallback(
+    async (file?: File) => {
+      if (!file) return;
+      try {
+        const meta = await uploadTab(jobId, file);
+        setTab({ data: new Uint8Array(await file.arrayBuffer()), meta });
+        setTabMode(true);
+      } catch (err) {
+        addToast("error", tTabs("importError", { error: err instanceof Error ? err.message : String(err) }));
+      }
+    },
+    [jobId, addToast, tTabs],
+  );
+
+  const patchTab = useCallback(
+    (patch: Partial<Pick<TabMeta, "track" | "anchors">>) => {
+      setTab((prev) => prev && { ...prev, meta: { ...prev.meta, ...patch } });
+      saveTabMeta(jobId, patch).catch((err) =>
+        addToast("error", tTabs("alignSaveError", { error: err instanceof Error ? err.message : String(err) })),
+      );
+    },
+    [jobId, addToast, tTabs],
+  );
+
+  const saveAnchors = useCallback(
+    (anchors: TabMeta["anchors"]) => patchTab({ anchors }),
+    [patchTab],
+  );
+  const autoAlign = useCallback((written: WrittenTab) => alignTab(jobId, written), [jobId]);
+
+  // Passage sélectionné dans la tablature → boucle A/B du mixer
+  const loopFromTab = useCallback(
+    (start: number, end: number) => {
+      setLoopMode(true);
+      setLoopStart(start);
+      setLoopEnd(Math.min(end, durationRef.current));
+      seekAllToTime(start);
+    },
+    [seekAllToTime],
+  );
 
   // Get audio time from mouse X relative to a DOM rect
   const getTimeFromRect = useCallback(
@@ -641,7 +710,7 @@ export default function MixerPage() {
     return (
       <div
         className="min-h-screen flex items-center justify-center"
-        style={{ background: "#0a0a12" }}
+        style={{ background: "var(--bg)" }}
       >
         <div className="text-center">
           <p className="text-red-400 mb-4">{loadError}</p>
@@ -660,7 +729,7 @@ export default function MixerPage() {
     return (
       <div
         className="min-h-screen flex items-center justify-center"
-        style={{ background: "#0a0a12" }}
+        style={{ background: "var(--bg)" }}
       >
         <p className="text-gray-500 text-sm">{t("loadingStems")}</p>
       </div>
@@ -680,43 +749,77 @@ export default function MixerPage() {
       // h-screen (pas min-h-screen) : avec 6 pistes, seule la liste défile et
       // la barre de lecture reste visible en bas de la fenêtre.
       className="h-screen flex flex-col"
-      style={{ background: "#0a0a12" }}
+      style={{ background: "var(--bg)" }}
     >
       {/* Header */}
       <header
         className="flex items-center gap-4 px-6 py-4 flex-shrink-0"
-        style={{ borderBottom: "1px solid #1e1e2e", paddingTop: "48px" }}
+        style={{ borderBottom: "1px solid var(--line)", paddingTop: "48px" }}
       >
         <button
           onClick={() => navigate("/bibliotheque")}
-          className="no-drag p-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#1e1e2e] transition-colors"
+          className="no-drag p-2 rounded-lg text-gray-400 hover:text-ink hover:bg-control transition-colors"
         >
           <ArrowLeft size={18} />
         </button>
 
-        <div className="flex-1">
+        {/* Largeur fixe : le sélecteur de mode reste au même endroit sur les deux écrans */}
+        <div className="w-40 flex-shrink-0">
           <p className="text-gray-600 text-xs font-medium tracking-widest uppercase">
             {t("headerProject")}
           </p>
-          <p className="text-white font-semibold text-sm">{t("headerTitle")}</p>
+          <p className="text-ink font-semibold text-sm">
+            {tabMode ? tTabs("modeTab") : t("headerTitle")}
+          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        {/* Mode : mixer ou tablature */}
+        <div className="no-drag flex flex-shrink-0 rounded-xl overflow-hidden" style={{ border: "1px solid var(--line-3)" }}
+          role="radiogroup" aria-label="Mode">
+          {([[false, tTabs("modeMixer")], [true, tTabs("modeTab")]] as const).map(([on, label]) => (
+            <button key={String(on)} role="radio" aria-checked={tabMode === on} disabled={!allReady}
+              onClick={() => setTabMode(on)}
+              className="px-4 py-2 text-sm font-semibold disabled:opacity-40"
+              style={{ background: tabMode === on ? "#7c3aed" : "var(--surface)", color: tabMode === on ? "white" : "rgb(var(--gray-400))" }}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <input
+            ref={tabInputRef}
+            type="file"
+            accept={TAB_EXTENSIONS.join(",")}
+            className="hidden"
+            onChange={(e) => {
+              void importTab(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+
+        <div className="flex-1" />
+        {tabMode && tab && (
+          <button onClick={() => tabInputRef.current?.click()}
+            className="no-drag px-3 py-2 rounded-xl text-xs text-gray-400 hover:text-ink">
+            {tTabs("changeFile")}
+          </button>
+        )}
+
+        <div className={tabMode ? "hidden" : "flex items-center gap-3"}>
           <p className="text-gray-500 text-xs">
             {allReady ? t("exportHint") : t("loadingWaveforms")}
           </p>
           <button
             onClick={handleDawExport}
             disabled={exportingDaw || !allReady}
-            className="no-drag flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white disabled:opacity-40 transition-opacity"
-            style={{ background: "#1f2937", border: "1px solid #374151" }}
+            className="no-drag flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-ink disabled:opacity-40 transition-opacity"
+            style={{ background: "var(--button)", border: "1px solid var(--line-3)" }}
           >
             <FolderArchive size={14} />
             {exportingDaw ? t("exportDawLoading") : t("exportDaw")}
           </button>
           <div
             className="no-drag flex rounded-xl overflow-hidden"
-            style={{ border: "1px solid #374151" }}
+            style={{ border: "1px solid var(--line-3)" }}
             role="radiogroup"
             aria-label={t("exportFormatLabel")}
             title={t("exportFormatLabel")}
@@ -729,8 +832,8 @@ export default function MixerPage() {
                 onClick={() => setExportFormat(f)}
                 className="px-2.5 py-2 text-xs font-semibold transition-colors"
                 style={{
-                  background: exportFormat === f ? "#374151" : "#111118",
-                  color: exportFormat === f ? "white" : "#6b7280",
+                  background: exportFormat === f ? "#374151" : "var(--surface)",
+                  color: exportFormat === f ? "white" : "rgb(var(--gray-500))",
                 }}
               >
                 {f.toUpperCase()}
@@ -751,8 +854,8 @@ export default function MixerPage() {
 
       {/* Préréglages */}
       <div
-        className="flex items-center gap-2 px-6 py-3 flex-shrink-0 flex-wrap"
-        style={{ borderBottom: "1px solid #1e1e2e" }}
+        className={`${tabMode ? "hidden" : "flex"} items-center gap-2 px-6 py-3 flex-shrink-0 flex-wrap`}
+        style={{ borderBottom: "1px solid var(--line)" }}
       >
         <span className="text-gray-600 text-xs font-medium tracking-widest uppercase mr-1">
           {t("presetsLabel")}
@@ -767,9 +870,9 @@ export default function MixerPage() {
                 aria-pressed={active}
                 className="no-drag px-3 py-1 rounded-full text-xs font-semibold transition-colors"
                 style={{
-                  background: active ? "#7c3aed" : "#111118",
-                  color: active ? "white" : "#9ca3af",
-                  border: `1px solid ${active ? "#7c3aed" : "#1e1e2e"}`,
+                  background: active ? "#7c3aed" : "var(--surface)",
+                  color: active ? "white" : "rgb(var(--gray-400))",
+                  border: `1px solid ${active ? "#7c3aed" : "var(--line)"}`,
                 }}
               >
                 {t(`preset_${p.id}`)}
@@ -779,8 +882,65 @@ export default function MixerPage() {
         )}
       </div>
 
+      {/* Tablature */}
+      {tabMode && !tab && (
+        <div className="flex-1 flex flex-col items-center justify-center gap-4 text-sm text-gray-400"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => { e.preventDefault(); void importTab(e.dataTransfer.files[0]); }}>
+          <p>{tTabs("dropHere")}</p>
+          <button onClick={() => tabInputRef.current?.click()}
+            className="no-drag flex items-center gap-2 px-4 py-2 rounded-xl font-semibold text-white"
+            style={{ background: "linear-gradient(135deg, #7c3aed, #d946ef)" }}>
+            <FileMusic size={14} /> {tTabs("chooseFile")}
+          </button>
+        </div>
+      )}
+      {tab && tabMode && (
+        <div className="min-h-0 flex-1">
+          <Suspense fallback={null}>
+            <TabPlayer
+              data={tab.data}
+              filename={tab.meta.filename}
+              initialTrack={tab.meta.track}
+              onTrackChange={(track) => patchTab({ track })}
+              anchors={tab.meta.anchors}
+              onAnchorsChange={saveAnchors}
+              autoAlign={autoAlign}
+              stems={stemKeys.map((key) => ({
+                key,
+                label: stemLabel(key),
+                color: STEM_COLORS[key] ?? FALLBACK_COLOR,
+                muted: !!muted[key],
+                toggle: () => toggleMute(key),
+              }))}
+              media={{
+                getTime: () =>
+                  waveRefs.current[stemKeysRef.current[0]]?.getCurrentTime() ?? 0,
+                duration,
+                isPlaying: isPlaying && allReady,
+                speed,
+                semitones,
+                hasLoop,
+                onSeek: seekAllToTime,
+                onLoop: loopFromTab,
+              }}
+            />
+          </Suspense>
+        </div>
+      )}
+
       {/* Tracks */}
-      <div className="flex-1 min-h-0 overflow-y-auto py-4 px-6 flex flex-col gap-3">
+      {/* En mode tablature, les pistes restent montées (ce sont elles qui jouent)
+          et gardent leur largeur, pour ne pas redessiner les waveforms. */}
+      <div
+        className={
+          tabMode
+            ? "h-0 overflow-hidden px-6 flex flex-col gap-3 flex-shrink-0"
+            : "flex-1 min-h-0 overflow-y-auto py-4 px-6 flex flex-col gap-3"
+        }
+        aria-hidden={tabMode}
+        inert={tabMode}
+      >
         {stemKeys.map((key, index) => {
           const color = STEM_COLORS[key] ?? FALLBACK_COLOR;
           const isMuted = !!muted[key];
@@ -792,7 +952,7 @@ export default function MixerPage() {
             <div
               key={key}
               className="flex items-center gap-4 rounded-2xl px-4 py-3"
-              style={{ background: "#111118", border: "1px solid #1e1e2e" }}
+              style={{ background: "var(--surface)", border: "1px solid var(--line)" }}
             >
               {/* Icon */}
               <div
@@ -804,14 +964,14 @@ export default function MixerPage() {
 
               {/* Label + controls */}
               <div className="flex flex-col gap-1 w-24 flex-shrink-0">
-                <span className="text-white text-sm font-medium">{label}</span>
+                <span className="text-ink text-sm font-medium">{label}</span>
                 <div className="flex gap-1">
                   <button
                     onClick={() => toggleMute(key)}
                     className="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
                     style={{
-                      background: isMuted ? "#ef4444" : "#1e1e2e",
-                      color: isMuted ? "white" : "#9ca3af",
+                      background: isMuted ? "#ef4444" : "var(--control)",
+                      color: isMuted ? "white" : "rgb(var(--gray-400))",
                     }}
                   >
                     M
@@ -820,8 +980,8 @@ export default function MixerPage() {
                     onClick={() => toggleSolo(key)}
                     className="px-1.5 py-0.5 rounded text-xs font-bold transition-colors"
                     style={{
-                      background: isSolo ? "#f59e0b" : "#1e1e2e",
-                      color: isSolo ? "white" : "#9ca3af",
+                      background: isSolo ? "#f59e0b" : "var(--control)",
+                      color: isSolo ? "white" : "rgb(var(--gray-400))",
                     }}
                   >
                     S
@@ -842,7 +1002,7 @@ export default function MixerPage() {
                   />
                   <span
                     className="text-xs w-8 text-right"
-                    style={{ color: vol > 1 ? color : "#6b7280" }}
+                    style={{ color: vol > 1 ? color : "rgb(var(--gray-500))" }}
                   >
                     {Math.round(vol * 100)}%
                   </span>
@@ -852,7 +1012,7 @@ export default function MixerPage() {
               {/* Separator */}
               <div
                 className="flex-shrink-0 self-stretch w-px"
-                style={{ background: "#1e1e2e" }}
+                style={{ background: "var(--line)" }}
               />
 
               {/* Waveform */}
@@ -915,7 +1075,7 @@ export default function MixerPage() {
       {/* Player bar */}
       <div
         className="flex-shrink-0 px-6 py-4"
-        style={{ borderTop: "1px solid #1e1e2e", background: "#0d0d18" }}
+        style={{ borderTop: "1px solid var(--line)", background: "var(--panel)" }}
       >
         {/* Loop hint */}
         {loopMode && (
@@ -931,7 +1091,7 @@ export default function MixerPage() {
           ref={seekBarRef}
           className="relative w-full h-2 rounded-full mb-3 select-none"
           style={{
-            background: "#2e2e4e",
+            background: "var(--track)",
             cursor: allReady
               ? loopMode
                 ? isSelecting
@@ -960,8 +1120,8 @@ export default function MixerPage() {
                 left: `${(loopStart! / duration) * 100}%`,
                 width: `${((loopEnd! - loopStart!) / duration) * 100}%`,
                 background: "rgba(251, 191, 36, 0.35)",
-                borderLeft: "2px solid #fbbf24",
-                borderRight: "2px solid #fbbf24",
+                borderLeft: "2px solid var(--loop)",
+                borderRight: "2px solid var(--loop)",
                 borderRadius: "2px",
               }}
             />
@@ -999,7 +1159,7 @@ export default function MixerPage() {
           {(keyLoading || musicKey) && (
             <span
               className="flex items-center gap-1.5 text-xs text-gray-300 select-none px-2.5 py-1.5 rounded-xl"
-              style={{ background: "#1e1e2e" }}
+              style={{ background: "var(--control)" }}
               title={
                 musicKey && !musicKey.confident
                   ? `${t("keyTitle")} · ${t("keyUncertain")}`
@@ -1029,14 +1189,14 @@ export default function MixerPage() {
           {/* Transposition (demi-tons, batterie inchangée) */}
           <div
             className="flex items-center rounded-xl overflow-hidden"
-            style={{ background: "#1e1e2e" }}
+            style={{ background: "var(--control)" }}
             title={t("transposeTitle")}
           >
             <button
               onClick={() => setTargetSemitones((s) => Math.max(-MAX_SEMITONES, s - 1))}
               disabled={!allReady || targetSemitones <= -MAX_SEMITONES}
               aria-label={t("transposeDown")}
-              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+              className="px-2 py-1.5 text-gray-400 hover:text-ink transition-colors text-sm leading-none disabled:opacity-40"
             >
               −
             </button>
@@ -1045,7 +1205,7 @@ export default function MixerPage() {
               disabled={!allReady || targetSemitones === 0}
               title={t("transposeReset")}
               className="text-xs select-none px-1 min-w-[3.5rem] text-center"
-              style={{ color: targetSemitones !== 0 ? "#c4b5fd" : "#d1d5db" }}
+              style={{ color: targetSemitones !== 0 ? "rgb(var(--violet-300))" : "rgb(var(--gray-300))" }}
             >
               {transposing
                 ? t("transposing")
@@ -1055,7 +1215,7 @@ export default function MixerPage() {
               onClick={() => setTargetSemitones((s) => Math.min(MAX_SEMITONES, s + 1))}
               disabled={!allReady || targetSemitones >= MAX_SEMITONES}
               aria-label={t("transposeUp")}
-              className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none disabled:opacity-40"
+              className="px-2 py-1.5 text-gray-400 hover:text-ink transition-colors text-sm leading-none disabled:opacity-40"
             >
               +
             </button>
@@ -1069,11 +1229,11 @@ export default function MixerPage() {
               ) : bpm !== null ? (
                 <div
                   className="flex items-center rounded-xl overflow-hidden"
-                  style={{ background: "#1e1e2e" }}
+                  style={{ background: "var(--control)" }}
                 >
                   <button
                     onClick={() => setBpm((b) => Math.max(40, (b ?? 120) - 1))}
-                    className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none"
+                    className="px-2 py-1.5 text-gray-400 hover:text-ink transition-colors text-sm leading-none"
                   >
                     −
                   </button>
@@ -1082,7 +1242,7 @@ export default function MixerPage() {
                   </span>
                   <button
                     onClick={() => setBpm((b) => Math.min(300, (b ?? 120) + 1))}
-                    className="px-2 py-1.5 text-gray-400 hover:text-white transition-colors text-sm leading-none"
+                    className="px-2 py-1.5 text-gray-400 hover:text-ink transition-colors text-sm leading-none"
                   >
                     +
                   </button>
@@ -1100,17 +1260,17 @@ export default function MixerPage() {
                       background: metroEnabled
                         ? "rgba(99, 102, 241, 0.15)"
                         : "transparent",
-                      color: metroEnabled ? "#818cf8" : "#6b7280",
-                      border: `1px solid ${metroEnabled ? "#818cf8" : "#2e2e4e"}`,
+                      color: metroEnabled ? "var(--metro)" : "rgb(var(--gray-500))",
+                      border: `1px solid ${metroEnabled ? "var(--metro)" : "var(--line-2)"}`,
                     }}
                   >
                     <Timer size={15} />
                   </button>
                   <div
-                    className="absolute bottom-full mb-2 right-0 px-2.5 py-1.5 rounded-lg text-xs text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+                    className="absolute bottom-full mb-2 right-0 px-2.5 py-1.5 rounded-lg text-xs text-ink whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
                     style={{
-                      background: "#1e1e2e",
-                      border: "1px solid #2e2e4e",
+                      background: "var(--control)",
+                      border: "1px solid var(--line-2)",
                     }}
                   >
                     {metroEnabled ? t("metroDisable") : t("metroEnable")}
@@ -1128,7 +1288,7 @@ export default function MixerPage() {
                   value={metroVolume}
                   onChange={(e) => setMetroVolume(parseFloat(e.target.value))}
                   className="w-16"
-                  style={{ accentColor: "#818cf8" }}
+                  style={{ accentColor: "var(--metro)" }}
                   title={t("metroVolume")}
                 />
               )}
@@ -1145,15 +1305,15 @@ export default function MixerPage() {
                 background: loopMode
                   ? "rgba(251, 191, 36, 0.12)"
                   : "transparent",
-                color: loopMode ? "#fbbf24" : "#6b7280",
-                border: `1px solid ${loopMode ? "#fbbf24" : "#2e2e4e"}`,
+                color: loopMode ? "var(--loop)" : "rgb(var(--gray-500))",
+                border: `1px solid ${loopMode ? "var(--loop)" : "var(--line-2)"}`,
               }}
             >
               <Repeat size={15} />
             </button>
             <div
-              className="absolute bottom-full mb-2 right-0 px-2.5 py-1.5 rounded-lg text-xs text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
-              style={{ background: "#1e1e2e", border: "1px solid #2e2e4e" }}
+              className="absolute bottom-full mb-2 right-0 px-2.5 py-1.5 rounded-lg text-xs text-ink whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none"
+              style={{ background: "var(--control)", border: "1px solid var(--line-2)" }}
             >
               {loopMode ? t("loopDisable") : t("loopEnable")}
             </div>
@@ -1162,9 +1322,9 @@ export default function MixerPage() {
           {/* Speed */}
           <div
             className="flex items-center gap-1 rounded-xl overflow-hidden"
-            style={{ background: "#1e1e2e" }}
+            style={{ background: "var(--control)" }}
           >
-            {[0.75, 1, 1.25].map((r) => (
+            {[0.5, 0.75, 1, 1.25].map((r) => (
               <button
                 key={r}
                 onClick={() => setSpeedAll(r)}
@@ -1174,7 +1334,7 @@ export default function MixerPage() {
                     speed === r
                       ? "linear-gradient(135deg, #7c3aed, #d946ef)"
                       : "transparent",
-                  color: speed === r ? "white" : "#9ca3af",
+                  color: speed === r ? "white" : "rgb(var(--gray-400))",
                 }}
               >
                 {r}x
@@ -1201,14 +1361,14 @@ export default function MixerPage() {
           <div
             key={toast.id}
             style={{
-              background: toast.type === "success" ? "#1a2e1a" : "#2e1a1a",
+              background: toast.type === "success" ? "var(--ok-bg)" : "var(--bad-bg)",
               border: `1px solid ${toast.type === "success" ? "#22c55e" : "#ef4444"}`,
-              color: toast.type === "success" ? "#86efac" : "#fca5a5",
+              color: toast.type === "success" ? "var(--ok-ink)" : "var(--bad-ink)",
               borderRadius: "12px",
               padding: "12px 16px",
               fontSize: "13px",
               maxWidth: "360px",
-              boxShadow: "0 4px 24px rgba(0,0,0,0.5)",
+              boxShadow: "0 4px 24px var(--shadow)",
               pointerEvents: "auto",
               lineHeight: 1.4,
             }}

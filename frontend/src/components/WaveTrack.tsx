@@ -1,5 +1,11 @@
 import { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 
+import { useTheme } from '@/lib/theme';
+
+// La transparence s'applique aussi à la partie jouée : opaque en clair, sinon
+// celle-ci serait plus pâle que le reste.
+const WAVE_COLORS = { dark: 'rgba(96,165,250,0.5)', light: '#9babcd' };
+
 export interface WaveTrackHandle {
   play: () => void;
   pause: () => void;
@@ -20,6 +26,9 @@ interface WaveTrackProps {
 
 const WaveTrack = forwardRef<WaveTrackHandle, WaveTrackProps>(
   ({ url, color, onReady, onTimeUpdate, onFinish }, ref) => {
+    const { theme } = useTheme();
+    const themeRef = useRef(theme);
+    themeRef.current = theme;
     const containerRef = useRef<HTMLDivElement>(null);
     const wsRef = useRef<import('wavesurfer.js').default | null>(null);
     const gainRef = useRef<GainNode | null>(null);
@@ -51,7 +60,7 @@ const WaveTrack = forwardRef<WaveTrackHandle, WaveTrackProps>(
         ws = WaveSurfer.create({
           container: containerRef.current!,
           url,
-          waveColor: 'rgba(96,165,250,0.5)',
+          waveColor: WAVE_COLORS[themeRef.current],
           progressColor: color,
           height: 64,
           normalize: true,
@@ -98,6 +107,10 @@ const WaveTrack = forwardRef<WaveTrackHandle, WaveTrackProps>(
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [url]);
+
+    useEffect(() => {
+      wsRef.current?.setOptions({ waveColor: WAVE_COLORS[theme] });
+    }, [theme]);
 
     return <div ref={containerRef} className="w-full" />
   },

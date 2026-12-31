@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Library, Settings } from 'lucide-react'
+import { FileMusic, Library, Settings } from 'lucide-react'
 import { useTranslations } from 'use-intl'
 import SettingsModal from './SettingsModal'
 import LanguageSelector from './LanguageSelector'
@@ -20,8 +20,16 @@ export default function Navbar() {
           <LanguageSelector />
 
           <Link
+            to="/tablatures"
+            className="no-drag flex items-center gap-2 text-sm text-gray-400 hover:text-ink transition-colors"
+          >
+            <FileMusic size={16} />
+            {t('tabs')}
+          </Link>
+
+          <Link
             to="/bibliotheque"
-            className="no-drag flex items-center gap-2 text-sm text-gray-400 hover:text-white transition-colors"
+            className="no-drag flex items-center gap-2 text-sm text-gray-400 hover:text-ink transition-colors"
           >
             <Library size={16} />
             {t('library')}
@@ -29,8 +37,8 @@ export default function Navbar() {
 
           <button
             onClick={() => setSettingsOpen(true)}
-            className="no-drag w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-white transition-all"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
+            className="no-drag w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-ink transition-all"
+            style={{ background: 'var(--tint)' }}
             title={t('settings')}
           >
             <Settings size={15} />

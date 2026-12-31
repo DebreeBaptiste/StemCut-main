@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { alphaTab } from '@coderline/alphatab-vite'
 import { fileURLToPath, URL } from 'node:url'
 import { readFileSync } from 'node:fs'
 
@@ -11,7 +12,8 @@ const APP_VERSION = JSON.parse(
 const DEV_PORT = 5173
 
 export default defineConfig({
-  plugins: [react()],
+  // Police et sons importés via ?url dans TabPlayer : rien à copier dans public/
+  plugins: [react(), alphaTab({ assetOutputDir: false })],
   define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   // Chemins relatifs : le build est servi par Electron depuis app://stemcut/
   base: './',

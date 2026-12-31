@@ -127,7 +127,7 @@ export default function BibliothequePage() {
   }, [jobs, search, sort, locale, jobDisplayName])
 
   return (
-    <div className="min-h-screen" style={{ background: '#0a0a12' }}>
+    <div className="min-h-screen" style={{ background: 'var(--bg)' }}>
       <Navbar />
 
       <main className="max-w-2xl mx-auto pt-28 pb-20 px-4">
@@ -157,13 +157,13 @@ export default function BibliothequePage() {
                 placeholder={t('searchPlaceholder')}
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="w-full bg-[#111118] border border-[#1e1e2e] rounded-xl pl-8 pr-3 py-2 text-sm text-white placeholder-gray-600 outline-none focus:border-violet-500/50 transition-colors"
+                className="w-full bg-surface border border-line rounded-xl pl-8 pr-3 py-2 text-sm text-ink placeholder-gray-600 outline-none focus:border-violet-500/50 transition-colors"
               />
             </div>
             <select
               value={sort}
               onChange={e => setSort(e.target.value as SortKey)}
-              className="bg-[#111118] border border-[#1e1e2e] rounded-xl px-3 py-2 text-sm text-gray-400 outline-none focus:border-violet-500/50 cursor-pointer transition-colors"
+              className="bg-surface border border-line rounded-xl px-3 py-2 text-sm text-gray-400 outline-none focus:border-violet-500/50 cursor-pointer transition-colors"
             >
               <option value="date">{t('sortDate')}</option>
               <option value="name">{t('sortName')}</option>
@@ -177,7 +177,7 @@ export default function BibliothequePage() {
         ) : jobs.length === 0 ? (
           <div
             className="rounded-2xl p-10 text-center"
-            style={{ background: '#111118', border: '1px solid #1e1e2e' }}
+            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
           >
             <Music size={32} className="text-violet-500 mx-auto mb-3" />
             <p className="text-gray-400">{t('emptyTitle')}</p>
@@ -193,8 +193,8 @@ export default function BibliothequePage() {
               <div
                 key={job.job_id}
                 onClick={() => editingId !== job.job_id && navigate(`/mixer/${job.job_id}`)}
-                className="flex items-center gap-4 rounded-2xl px-5 py-4 cursor-pointer transition-colors hover:bg-[#16161f]"
-                style={{ background: '#111118', border: '1px solid #1e1e2e' }}
+                className="flex items-center gap-4 rounded-2xl px-5 py-4 cursor-pointer transition-colors hover:bg-hover"
+                style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
               >
                 {/* Play / icon */}
                 <div
@@ -224,7 +224,7 @@ export default function BibliothequePage() {
                           if (e.key === 'Enter') confirmEdit(job.job_id)
                           if (e.key === 'Escape') cancelEdit()
                         }}
-                        className="flex-1 min-w-0 bg-[#1e1e2e] text-white text-sm font-medium rounded-lg px-2 py-0.5 border border-violet-500 outline-none"
+                        className="flex-1 min-w-0 bg-control text-ink text-sm font-medium rounded-lg px-2 py-0.5 border border-violet-500 outline-none"
                         autoFocus
                       />
                       <button onClick={() => confirmEdit(job.job_id)} className="p-1 text-green-400 hover:text-green-300">
@@ -236,7 +236,7 @@ export default function BibliothequePage() {
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5 group/name">
-                      <p className="text-white font-medium text-sm truncate">
+                      <p className="text-ink font-medium text-sm truncate">
                         {jobDisplayName(job)}
                       </p>
                       <button
