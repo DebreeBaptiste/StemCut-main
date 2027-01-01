@@ -73,21 +73,14 @@ Ou via le launcher one-click :
 ./launcher.sh
 ```
 
-### Build DMG (macOS)
+### Build (macOS et Windows)
 
-#### macOS arm64 — Apple Silicon natif
+#### macOS (Apple Silicon)
 
 ```bash
 # Doit être exécuté sur un Mac (bash requis).
 # Construit le binaire PyInstaller puis package le DMG → dist/StemCut-*-arm64.dmg
 npm run electron:build
-```
-
-#### macOS x64 — Intel (depuis Apple Silicon via Rosetta 2)
-
-```bash
-# Doit être exécuté sur un Mac Apple Silicon avec Rosetta 2 installé.
-npm run electron:build:x64
 ```
 
 #### Windows
@@ -123,8 +116,7 @@ stemcut/
 ├── frontend/                 # React + Vite + Tailwind (SPA statique)
 ├── electron/                 # Electron shell
 ├── scripts/
-│   ├── build-backend-mac.sh  # Binaire arm64
-│   └── build-x64.sh          # Binaire + DMG x64 (Rosetta 2)
+│   └── build-backend-mac.sh  # Binaire arm64
 ├── dist-backend/             # Binaire PyInstaller (gitignored)
 └── storage/                  # Fichiers audio dev (gitignored)
 ```
