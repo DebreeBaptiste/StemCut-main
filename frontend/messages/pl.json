@@ -8,20 +8,17 @@
     "heroPrefix": "Wyodrębnij każdy",
     "heroHighlight": "instrument",
     "heroSuffix": "ze swoich utworów",
-    "processingDefault": "Rozdzielanie ścieżek za pomocą Demucs...",
-    "processingInit": "Inicjalizacja...",
     "processingHint": "To może potrwać od 1 do 5 minut, zależnie od komputera",
     "processingHintHq": "Tryb wysokiej jakości: licz około 4× więcej czasu niż zwykle",
     "processingHintStudio": "Tryb wokalu studyjnego: licz około 3× długość utworu",
-    "dropzoneLabel": "Przeciągnij i upuść plik audio",
+    "dropzoneLabel": "Przeciągnij i upuść jeden lub więcej plików audio",
     "dropzoneHint": "MP3, WAV, FLAC • Przetwarzanie przez Demucs",
-    "youtubeLabel": "Albo zaimportuj z YouTube",
+    "youtubeLabel": "Lub zaimportuj z YouTube (jeden link w wierszu)",
     "youtubeButton": "Importuj",
     "errorFormat": "Nieobsługiwany format. Użyj MP3, WAV lub FLAC.",
     "errorGeneric": "Wystąpił błąd",
     "progress": {
       "init": "Inicjalizacja...",
-      "fileReceived": "Plik odebrany, uruchamianie...",
       "youtubeDownload": "Pobieranie z YouTube...",
       "separationStart": "Rozpoczynanie rozdzielania...",
       "aiInit": "Ładowanie modułów AI...",
@@ -41,7 +38,9 @@
       "done": "Gotowe!",
       "error": "Rozdzielanie nie powiodło się",
       "separatingVocals": "Wyodrębnianie wokalu (RoFormer)...",
-      "separatingInstruments": "Rozdzielanie perkusji i basu..."
+      "separatingInstruments": "Rozdzielanie perkusji i basu...",
+      "queued": "Oczekuje",
+      "interrupted": "Przerwano po zamknięciu aplikacji"
     },
     "modes": {
       "title": "Tryb rozdzielania",
@@ -62,6 +61,16 @@
         "desc": "4 ścieżki · najczystszy wokal"
       },
       "download": "Pierwsze użycie: pobranie ~{size} MB"
+    },
+    "errorPlaylist": "Linki do playlist nie są obsługiwane. Wklej linki do filmów, po jednym w wierszu.",
+    "queue": {
+      "title": "Gotowe utwory: {done}/{total}",
+      "show": "Pokaż kolejkę ({count})",
+      "clearDone": "Ukryj gotowe utwory",
+      "open": "Otwórz",
+      "retry": "Spróbuj ponownie",
+      "remove": "Usuń",
+      "add": "Dodaj utwory"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ Pętla: {start} → {end}",
     "loopEnable": "Zaznacz fragment do odtwarzania w pętli",
     "loopDisable": "Wyłącz pętlę",
+    "trainer": "Trener tempa",
+    "trainerTitle": "Przyspiesza zapętlony fragment w miarę powtórzeń",
+    "trainer_from": "Start",
+    "trainer_to": "Cel",
+    "trainer_step": "Krok",
+    "trainer_every": "Powtórzenia na krok",
+    "trainerStatus": "{speed}% · powtórzenie {pass}/{every}",
+    "trainerReached": "{speed}% · cel osiągnięty",
     "metroEnable": "Włącz metronom",
     "metroDisable": "Wyłącz metronom",
     "metroVolume": "Głośność metronomu",

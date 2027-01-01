@@ -8,20 +8,17 @@
     "heroPrefix": "楽曲から各",
     "heroHighlight": "楽器",
     "heroSuffix": "を分離する",
-    "processingDefault": "Demucsでステムを分離中...",
-    "processingInit": "初期化中...",
     "processingHint": "お使いのマシンによって1〜5分かかる場合があります",
     "processingHintHq": "高品質モード：通常の約4倍の時間がかかります",
     "processingHintStudio": "スタジオボーカルモード：曲の長さの約3倍の時間がかかります",
-    "dropzoneLabel": "オーディオファイルをドラッグ＆ドロップ",
+    "dropzoneLabel": "オーディオファイルをドラッグ＆ドロップ（複数可）",
     "dropzoneHint": "MP3、WAV、FLAC • Demucsで処理",
-    "youtubeLabel": "またはYouTubeからインポート",
+    "youtubeLabel": "またはYouTubeからインポート（1行に1リンク）",
     "youtubeButton": "インポート",
     "errorFormat": "非対応フォーマット。MP3、WAV、FLACを使用してください。",
     "errorGeneric": "エラーが発生しました",
     "progress": {
       "init": "初期化中...",
-      "fileReceived": "ファイルを受信しました。開始します...",
       "youtubeDownload": "YouTubeからダウンロード中...",
       "separationStart": "分離を開始しています...",
       "aiInit": "AIモジュールを読み込み中...",
@@ -41,7 +38,9 @@
       "done": "完了！",
       "error": "分離に失敗しました",
       "separatingVocals": "ボーカルを分離中 (RoFormer)...",
-      "separatingInstruments": "ドラムとベースを分離中..."
+      "separatingInstruments": "ドラムとベースを分離中...",
+      "queued": "待機中",
+      "interrupted": "アプリの終了により中断されました"
     },
     "modes": {
       "title": "分離モード",
@@ -62,6 +61,16 @@
         "desc": "4トラック・最もクリアなボーカル"
       },
       "download": "初回のみ約{size} MBをダウンロード"
+    },
+    "errorPlaylist": "プレイリストのリンクには対応していません。動画のリンクを1行に1つずつ貼り付けてください。",
+    "queue": {
+      "title": "準備完了: {done}/{total}",
+      "show": "キューを表示 ({count})",
+      "clearDone": "完了した曲を隠す",
+      "open": "開く",
+      "retry": "再試行",
+      "remove": "削除",
+      "add": "曲を追加"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ ループ: {start} → {end}",
     "loopEnable": "ループ再生するセクションを選択",
     "loopDisable": "ループを無効にする",
+    "trainer": "スピードトレーナー",
+    "trainerTitle": "繰り返すたびにループ区間を少しずつ速くします",
+    "trainer_from": "開始",
+    "trainer_to": "目標",
+    "trainer_step": "上げ幅",
+    "trainer_every": "1段階の回数",
+    "trainerStatus": "{speed}% · {pass}/{every}回目",
+    "trainerReached": "{speed}% · 目標達成",
     "metroEnable": "メトロノームを有効にする",
     "metroDisable": "メトロノームを無効にする",
     "metroVolume": "メトロノーム音量",

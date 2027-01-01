@@ -8,20 +8,17 @@
     "heroPrefix": "Isoliere jedes",
     "heroHighlight": "Instrument",
     "heroSuffix": "deiner Songs",
-    "processingDefault": "Stems werden mit Demucs getrennt...",
-    "processingInit": "Initialisierung...",
     "processingHint": "Dies kann je nach deiner Hardware 1 bis 5 Minuten dauern",
     "processingHintHq": "Modus hohe Qualität: etwa 4× so lange wie üblich",
     "processingHintStudio": "Studio-Gesang: rechne mit etwa der 3-fachen Länge des Songs",
-    "dropzoneLabel": "Audiodatei hierher ziehen",
+    "dropzoneLabel": "Eine oder mehrere Audiodateien hierher ziehen",
     "dropzoneHint": "MP3, WAV, FLAC • Verarbeitung über Demucs",
-    "youtubeLabel": "Oder von YouTube importieren",
+    "youtubeLabel": "Oder von YouTube importieren (ein Link pro Zeile)",
     "youtubeButton": "Importieren",
     "errorFormat": "Format nicht unterstützt. Verwende MP3, WAV oder FLAC.",
     "errorGeneric": "Ein Fehler ist aufgetreten",
     "progress": {
       "init": "Initialisierung...",
-      "fileReceived": "Datei empfangen, Start...",
       "youtubeDownload": "Download von YouTube...",
       "separationStart": "Trennung wird gestartet...",
       "aiInit": "KI-Module werden geladen...",
@@ -41,7 +38,9 @@
       "done": "Fertig!",
       "error": "Die Trennung ist fehlgeschlagen",
       "separatingVocals": "Gesang wird isoliert (RoFormer)...",
-      "separatingInstruments": "Schlagzeug und Bass werden getrennt..."
+      "separatingInstruments": "Schlagzeug und Bass werden getrennt...",
+      "queued": "Wartet",
+      "interrupted": "Beim Schließen der App unterbrochen"
     },
     "modes": {
       "title": "Trennmodus",
@@ -62,6 +61,16 @@
         "desc": "4 Spuren · sauberster Gesang"
       },
       "download": "Erste Nutzung: ~{size} MB Download"
+    },
+    "errorPlaylist": "Playlist-Links werden nicht unterstützt. Füge die Videolinks ein, einen pro Zeile.",
+    "queue": {
+      "title": "Fertige Songs: {done}/{total}",
+      "show": "Warteschlange anzeigen ({count})",
+      "clearDone": "Fertige Songs ausblenden",
+      "open": "Öffnen",
+      "retry": "Erneut versuchen",
+      "remove": "Entfernen",
+      "add": "Songs hinzufügen"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ Schleife: {start} → {end}",
     "loopEnable": "Abschnitt für Schleife auswählen",
     "loopDisable": "Schleife deaktivieren",
+    "trainer": "Tempotrainer",
+    "trainerTitle": "Steigert das Tempo der Schleife mit jeder Wiederholung",
+    "trainer_from": "Start",
+    "trainer_to": "Ziel",
+    "trainer_step": "Schritt",
+    "trainer_every": "Durchgänge pro Schritt",
+    "trainerStatus": "{speed} % · Durchgang {pass}/{every}",
+    "trainerReached": "{speed} % · Ziel erreicht",
     "metroEnable": "Metronom aktivieren",
     "metroDisable": "Metronom deaktivieren",
     "metroVolume": "Metronom-Lautstärke",

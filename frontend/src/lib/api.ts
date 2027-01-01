@@ -128,7 +128,7 @@ export async function getStems(
 }
 
 export interface JobStatus {
-  status: "processing" | "completed" | "error";
+  status: "queued" | "processing" | "completed" | "error";
   progress: number;
   /** Clé d'étape traduite côté front : home.progress.<step> */
   step?: string;
@@ -144,10 +144,29 @@ export interface JobStatus {
   message: string;
 }
 
-export async function getStatus(jobId: string): Promise<JobStatus> {
-  const res = await apiFetch(`/api/status/${jobId}`);
-  if (!res.ok) throw new Error("Status fetch failed");
-  return res.json();
+/** Morceau de la file d'attente des imports (traités un par un). */
+export interface QueueItem extends JobStatus {
+  job_id: string;
+  /** Nom du fichier, titre de la vidéo, ou lien tant que le titre est inconnu. */
+  name: string | null;
+  mode: SeparationModeId;
+}
+
+export async function getQueue(): Promise<QueueItem[]> {
+  const res = await apiFetch(`/api/queue`);
+  if (!res.ok) throw new Error(await res.text());
+  return (await res.json()).items;
+}
+
+/** Un morceau terminé quitte seulement la liste ; en attente ou en échec, il est supprimé. */
+export async function removeFromQueue(jobId: string): Promise<void> {
+  const res = await apiFetch(`/api/queue/${jobId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await res.text());
+}
+
+export async function retryImport(jobId: string): Promise<void> {
+  const res = await apiFetch(`/api/queue/${jobId}/retry`, { method: "POST" });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 export async function getBpm(

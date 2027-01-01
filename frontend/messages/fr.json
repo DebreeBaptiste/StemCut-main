@@ -8,20 +8,17 @@
     "heroPrefix": "Isolez chaque",
     "heroHighlight": "instrument",
     "heroSuffix": "de vos morceaux",
-    "processingDefault": "Séparation des stems avec Demucs...",
-    "processingInit": "Initialisation...",
     "processingHint": "Cela peut prendre 1 à 5 minutes selon votre machine",
     "processingHintHq": "Mode haute qualité : comptez environ 4× le temps habituel",
     "processingHintStudio": "Mode Voix studio : comptez environ 3× la durée du morceau",
-    "dropzoneLabel": "Glissez-déposez un fichier audio",
+    "dropzoneLabel": "Glissez-déposez un ou plusieurs fichiers audio",
     "dropzoneHint": "MP3, WAV, FLAC • Traitement via Demucs",
-    "youtubeLabel": "Ou importez depuis YouTube",
+    "youtubeLabel": "Ou importez depuis YouTube (un lien par ligne)",
     "youtubeButton": "Importer",
     "errorFormat": "Format non supporté. Utilisez MP3, WAV ou FLAC.",
     "errorGeneric": "Une erreur est survenue",
     "progress": {
       "init": "Initialisation...",
-      "fileReceived": "Fichier reçu, démarrage...",
       "youtubeDownload": "Téléchargement depuis YouTube...",
       "separationStart": "Démarrage de la séparation...",
       "aiInit": "Chargement des modules IA...",
@@ -41,7 +38,9 @@
       "done": "Terminé !",
       "error": "La séparation a échoué",
       "separatingVocals": "Isolation de la voix (RoFormer)...",
-      "separatingInstruments": "Séparation de la batterie et de la basse..."
+      "separatingInstruments": "Séparation de la batterie et de la basse...",
+      "queued": "En attente",
+      "interrupted": "Interrompu par la fermeture de l'app"
     },
     "modes": {
       "title": "Mode de séparation",
@@ -62,6 +61,16 @@
         "desc": "4 pistes · voix la plus propre"
       },
       "download": "1er usage : ~{size} Mo à télécharger"
+    },
+    "errorPlaylist": "Les liens de playlist ne sont pas pris en charge. Collez les liens des vidéos, un par ligne.",
+    "queue": {
+      "title": "Morceaux prêts : {done}/{total}",
+      "show": "Voir la file d'attente ({count})",
+      "clearDone": "Masquer les morceaux prêts",
+      "open": "Ouvrir",
+      "retry": "Réessayer",
+      "remove": "Retirer",
+      "add": "Ajouter des morceaux"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ Boucle : {start} → {end}",
     "loopEnable": "Sélectionner une section à jouer en boucle",
     "loopDisable": "Désactiver la boucle",
+    "trainer": "Vitesse progressive",
+    "trainerTitle": "Accélère le passage en boucle au fil des répétitions",
+    "trainer_from": "Départ",
+    "trainer_to": "Arrivée",
+    "trainer_step": "Palier",
+    "trainer_every": "Passages par palier",
+    "trainerStatus": "{speed} % · passage {pass}/{every}",
+    "trainerReached": "{speed} % · objectif atteint",
     "metroEnable": "Activer le métronome",
     "metroDisable": "Désactiver le métronome",
     "metroVolume": "Volume métronome",

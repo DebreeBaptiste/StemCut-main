@@ -8,20 +8,17 @@
     "heroPrefix": "Isola ogni",
     "heroHighlight": "strumento",
     "heroSuffix": "dei tuoi brani",
-    "processingDefault": "Separazione delle tracce con Demucs...",
-    "processingInit": "Inizializzazione...",
     "processingHint": "Può richiedere da 1 a 5 minuti a seconda del computer",
     "processingHintHq": "Modalità alta qualità: calcola circa 4× il tempo abituale",
     "processingHintStudio": "Modalità voce da studio: calcola circa 3× la durata del brano",
-    "dropzoneLabel": "Trascina qui un file audio",
+    "dropzoneLabel": "Trascina uno o più file audio",
     "dropzoneHint": "MP3, WAV, FLAC • Elaborato con Demucs",
-    "youtubeLabel": "Oppure importa da YouTube",
+    "youtubeLabel": "Oppure importa da YouTube (un link per riga)",
     "youtubeButton": "Importa",
     "errorFormat": "Formato non supportato. Usa MP3, WAV o FLAC.",
     "errorGeneric": "Si è verificato un errore",
     "progress": {
       "init": "Inizializzazione...",
-      "fileReceived": "File ricevuto, avvio...",
       "youtubeDownload": "Download da YouTube...",
       "separationStart": "Avvio della separazione...",
       "aiInit": "Caricamento dei moduli IA...",
@@ -41,7 +38,9 @@
       "done": "Fatto!",
       "error": "Separazione non riuscita",
       "separatingVocals": "Isolamento della voce (RoFormer)...",
-      "separatingInstruments": "Separazione di batteria e basso..."
+      "separatingInstruments": "Separazione di batteria e basso...",
+      "queued": "In attesa",
+      "interrupted": "Interrotto alla chiusura dell'app"
     },
     "modes": {
       "title": "Modalità di separazione",
@@ -62,6 +61,16 @@
         "desc": "4 tracce · voce più pulita"
       },
       "download": "Primo utilizzo: download di ~{size} MB"
+    },
+    "errorPlaylist": "I link alle playlist non sono supportati. Incolla i link dei video, uno per riga.",
+    "queue": {
+      "title": "Brani pronti: {done}/{total}",
+      "show": "Vedi la coda ({count})",
+      "clearDone": "Nascondi i brani pronti",
+      "open": "Apri",
+      "retry": "Riprova",
+      "remove": "Rimuovi",
+      "add": "Aggiungi brani"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ Loop: {start} → {end}",
     "loopEnable": "Seleziona una sezione da riprodurre in loop",
     "loopDisable": "Disattiva il loop",
+    "trainer": "Velocità progressiva",
+    "trainerTitle": "Accelera il passaggio in loop man mano che lo ripeti",
+    "trainer_from": "Inizio",
+    "trainer_to": "Obiettivo",
+    "trainer_step": "Incremento",
+    "trainer_every": "Ripetizioni per incremento",
+    "trainerStatus": "{speed}% · ripetizione {pass}/{every}",
+    "trainerReached": "{speed}% · obiettivo raggiunto",
     "metroEnable": "Attiva il metronomo",
     "metroDisable": "Disattiva il metronomo",
     "metroVolume": "Volume del metronomo",

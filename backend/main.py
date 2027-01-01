@@ -18,6 +18,7 @@ import hmac
 import os
 import shutil
 import json
+import queue
 import threading
 import re
 from pathlib import Path
@@ -258,7 +259,8 @@ class _YdlLogger:
     def error(self, msg): log.error("yt-dlp: %s", msg)
 
 
-def _download_youtube(youtube_url: str, job_dir: Path, progress_cb=None) -> Path:
+def _download_youtube(youtube_url: str, job_dir: Path, progress_cb=None) -> Tuple[Path, Optional[str]]:
+    """Télécharge l'audio dans le dossier du job. Renvoie le fichier et le titre de la vidéo."""
     video_id_match = re.search(r'(?:v=|youtu\.be/)([a-zA-Z0-9_-]{11})', youtube_url)
     if video_id_match:
         video_id = video_id_match.group(1)
@@ -300,7 +302,7 @@ def _download_youtube(youtube_url: str, job_dir: Path, progress_cb=None) -> Path
     try:
         sys.stdout = sys.stderr = io.StringIO()
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            ydl.download([youtube_url])
+            info = ydl.extract_info(youtube_url, download=True)
     finally:
         sys.stdout, sys.stderr = _old_stdout, _old_stderr
 
@@ -318,7 +320,7 @@ def _download_youtube(youtube_url: str, job_dir: Path, progress_cb=None) -> Path
         )
         downloaded.unlink(missing_ok=True)
 
-    return mp3_path
+    return mp3_path, (info or {}).get("title")
 
 
 def _run_job(
@@ -339,7 +341,10 @@ def _run_job(
 
         if youtube_url:
             _write_progress(job_dir, 3, "youtubeDownload", job_id=job_id)
-            file_path = _download_youtube(youtube_url, job_dir, progress_cb=on_progress)
+            file_path, title = _download_youtube(youtube_url, job_dir, progress_cb=on_progress)
+            # Un nom choisi entre-temps dans la bibliothèque est conservé.
+            if title and not _read_progress(job_dir).get("name"):
+                _set_job_metadata(job_dir, name=title)
             _write_progress(job_dir, 12, "separationStart", job_id=job_id)
         else:
             _write_progress(job_dir, 10, "separationStart", job_id=job_id)
@@ -351,8 +356,81 @@ def _run_job(
         _write_progress(job_dir, 100, "done", status="completed", job_id=job_id)
 
     except Exception as e:
+        if not job_dir.exists():
+            log.info("Job %s deleted while running", job_id)
+            return
         log.exception("Job %s failed: %s", job_id, e)
         _write_progress(job_dir, 0, "error", status="error", job_id=job_id, message=str(e))
+
+
+# ── File d'attente des imports ────────────────────────────────────────────────
+# Une seule séparation à la fois : plusieurs en parallèle satureraient la
+# mémoire. L'état de chaque morceau est dans son progress.json ; _import_ids
+# garde l'ordre affiché (en attente, en cours, et terminés depuis le lancement).
+
+_import_queue: "queue.Queue[str]" = queue.Queue()
+_import_ids: List[str] = []
+_import_lock = threading.Lock()
+
+
+def _enqueue_import(job_id: str) -> None:
+    with _import_lock:
+        _import_ids.append(job_id)
+    _import_queue.put(job_id)
+
+
+def _import_worker() -> None:
+    while True:
+        job_id = _import_queue.get()
+        try:
+            # Sous verrou : un morceau retiré de la file ne peut pas démarrer.
+            with _import_lock:
+                job_dir = _resolve_job_dir(job_id)
+                data = _read_progress(job_dir) if job_dir else {}
+                if data.get("status") != "queued":
+                    continue
+                _write_progress(job_dir, 0, "init", job_id=job_id)
+            original = job_dir / "original.mp3"
+            youtube_url = data.get("youtube_url")
+            _run_job(
+                job_id,
+                job_dir,
+                None if youtube_url else original,
+                youtube_url,
+                data.get("mode") or DEFAULT_MODE,
+            )
+        except Exception:
+            log.exception("Import queue: job %s", job_id)
+
+
+def _resume_imports() -> None:
+    """Reprend les morceaux encore en attente à la fermeture de l'app.
+
+    Celui qui était en cours est marqué en erreur et non relancé : s'il a fait
+    planter le backend, le reprendre le ferait planter à chaque lancement."""
+    waiting = []
+    for job_dir in STORAGE_DIR.iterdir():
+        data = _read_progress(job_dir) if job_dir.is_dir() else {}
+        job_id, queued_at = data.get("job_id"), data.get("queued_at")
+        if not job_id or not queued_at:
+            continue
+        if data.get("status") == "queued":
+            waiting.append((queued_at, job_id))
+        elif data.get("status") == "processing":
+            _write_progress(job_dir, 0, "interrupted", status="error")
+            with _import_lock:
+                _import_ids.append(job_id)
+    for _, job_id in sorted(waiting):
+        _enqueue_import(job_id)
+
+
+@app.on_event("startup")
+def _start_import_queue() -> None:
+    try:
+        _resume_imports()
+    except Exception:
+        log.exception("Import queue: resume failed")
+    threading.Thread(target=_import_worker, name="imports", daemon=True).start()
 
 
 # ── Models ────────────────────────────────────────────────────────────────────
@@ -400,7 +478,7 @@ async def upload_audio(
     youtube_url: Optional[str] = Form(None),
     mode: str = Form(DEFAULT_MODE),
 ):
-    """Reçoit un fichier audio ou une URL YouTube et démarre la séparation en arrière-plan."""
+    """Reçoit un fichier audio ou une URL YouTube et l'ajoute à la file d'attente."""
     if mode not in MODES:
         raise HTTPException(status_code=400, detail=f"Unknown mode: {mode}")
     job_id = str(uuid.uuid4())
@@ -410,28 +488,79 @@ async def upload_audio(
     _write_progress(job_dir, 0, "init", job_id=job_id)
     _set_job_metadata(job_dir, mode=mode, stems=list(MODES[mode].stems))
 
-    saved_file_path: Optional[Path] = None
-
     if file:
-        file_path = job_dir / "original.mp3"
-        with open(file_path, "wb") as buffer:
+        with open(job_dir / "original.mp3", "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-        saved_file_path = file_path
-        _write_progress(job_dir, 8, "fileReceived")
+        _set_job_metadata(job_dir, name=Path(file.filename or "").stem or None)
     elif youtube_url:
-        pass  # le téléchargement se fait dans le thread
+        # Téléchargé à son tour, par la file d'attente.
+        _set_job_metadata(job_dir, youtube_url=youtube_url)
     else:
         shutil.rmtree(job_dir, ignore_errors=True)
         raise HTTPException(status_code=400, detail="No file or youtube_url provided")
 
-    thread = threading.Thread(
-        target=_run_job,
-        args=(job_id, job_dir, saved_file_path, youtube_url, mode),
-        daemon=True,
-    )
-    thread.start()
+    _set_job_metadata(job_dir, queued_at=time.time())
+    _write_progress(job_dir, 0, "queued", status="queued", job_id=job_id)
+    _enqueue_import(job_id)
 
-    return {"job_id": job_id, "status": "processing"}
+    return {"job_id": job_id, "status": "queued"}
+
+
+@app.get("/api/queue")
+async def get_queue():
+    """Morceaux importés depuis le lancement, dans l'ordre de passage."""
+    with _import_lock:
+        ids = list(_import_ids)
+    items = []
+    for job_id in ids:
+        job_dir = _resolve_job_dir(job_id)
+        if not job_dir:
+            continue  # supprimé depuis la bibliothèque
+        data = _read_progress(job_dir)
+        items.append({
+            "job_id": job_id,
+            "name": data.get("name") or data.get("youtube_url"),
+            "mode": data.get("mode") or DEFAULT_MODE,
+            "status": data.get("status", "processing"),
+            "progress": data.get("progress", 0),
+            "step": data.get("step", ""),
+            "params": data.get("params") or {},
+            "message": data.get("message", ""),
+        })
+    return {"items": items}
+
+
+@app.delete("/api/queue/{job_id}")
+async def remove_from_queue(job_id: str):
+    """Retire un morceau de la liste. En attente ou en échec, son dossier est
+    supprimé ; terminé, il reste dans la bibliothèque."""
+    with _import_lock:
+        if job_id not in _import_ids:
+            raise HTTPException(status_code=404, detail="Not in the queue")
+        job_dir = _resolve_job_dir(job_id)
+        status = _read_progress(job_dir).get("status") if job_dir else None
+        if status == "processing":
+            raise HTTPException(status_code=409, detail="Already processing")
+        if job_dir and status in ("queued", "error"):
+            shutil.rmtree(job_dir)
+        _import_ids.remove(job_id)
+    return {"status": "removed", "job_id": job_id}
+
+
+@app.post("/api/queue/{job_id}/retry")
+async def retry_import(job_id: str):
+    """Remet en fin de file un morceau en échec."""
+    with _import_lock:
+        job_dir = _resolve_job_dir(job_id)
+        if job_id not in _import_ids or not job_dir:
+            raise HTTPException(status_code=404, detail="Not in the queue")
+        if _read_progress(job_dir).get("status") != "error":
+            raise HTTPException(status_code=409, detail="Not in error")
+        _set_job_metadata(job_dir, queued_at=time.time())
+        _write_progress(job_dir, 0, "queued", status="queued", job_id=job_id)
+        _import_ids.remove(job_id)
+    _enqueue_import(job_id)
+    return {"status": "queued", "job_id": job_id}
 
 
 @app.get("/api/status/{job_id}")

@@ -8,20 +8,17 @@
     "heroPrefix": "곡에서",
     "heroHighlight": "모든 악기를",
     "heroSuffix": "분리하세요",
-    "processingDefault": "Demucs로 스템 분리 중...",
-    "processingInit": "초기화 중...",
     "processingHint": "컴퓨터 성능에 따라 1~5분 정도 걸릴 수 있습니다",
     "processingHintHq": "고품질 모드: 평소보다 약 4배의 시간이 걸립니다",
     "processingHintStudio": "스튜디오 보컬 모드: 곡 길이의 약 3배 시간이 걸립니다",
-    "dropzoneLabel": "오디오 파일을 끌어다 놓으세요",
+    "dropzoneLabel": "오디오 파일을 하나 이상 끌어다 놓으세요",
     "dropzoneHint": "MP3, WAV, FLAC • Demucs로 처리",
-    "youtubeLabel": "또는 YouTube에서 가져오기",
+    "youtubeLabel": "또는 YouTube에서 가져오기 (한 줄에 링크 하나)",
     "youtubeButton": "가져오기",
     "errorFormat": "지원하지 않는 형식입니다. MP3, WAV 또는 FLAC 파일을 사용하세요.",
     "errorGeneric": "오류가 발생했습니다",
     "progress": {
       "init": "초기화 중...",
-      "fileReceived": "파일을 받았습니다. 시작하는 중...",
       "youtubeDownload": "YouTube에서 다운로드 중...",
       "separationStart": "분리를 시작하는 중...",
       "aiInit": "AI 모듈 불러오는 중...",
@@ -41,7 +38,9 @@
       "done": "완료!",
       "error": "분리에 실패했습니다",
       "separatingVocals": "보컬 분리 중 (RoFormer)...",
-      "separatingInstruments": "드럼과 베이스 분리 중..."
+      "separatingInstruments": "드럼과 베이스 분리 중...",
+      "queued": "대기 중",
+      "interrupted": "앱이 종료되어 중단됨"
     },
     "modes": {
       "title": "분리 모드",
@@ -62,6 +61,16 @@
         "desc": "4트랙 · 가장 깨끗한 보컬"
       },
       "download": "최초 사용 시 ~{size} MB 다운로드"
+    },
+    "errorPlaylist": "재생목록 링크는 지원되지 않습니다. 동영상 링크를 한 줄에 하나씩 붙여넣으세요.",
+    "queue": {
+      "title": "준비된 곡: {done}/{total}",
+      "show": "대기열 보기 ({count})",
+      "clearDone": "준비된 곡 숨기기",
+      "open": "열기",
+      "retry": "다시 시도",
+      "remove": "제거",
+      "add": "곡 추가"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ 반복: {start} → {end}",
     "loopEnable": "반복 재생할 구간 선택",
     "loopDisable": "반복 끄기",
+    "trainer": "속도 트레이너",
+    "trainerTitle": "반복할수록 구간의 속도를 점점 높입니다",
+    "trainer_from": "시작",
+    "trainer_to": "목표",
+    "trainer_step": "증가 폭",
+    "trainer_every": "단계별 반복 횟수",
+    "trainerStatus": "{speed}% · {pass}/{every}회",
+    "trainerReached": "{speed}% · 목표 달성",
     "metroEnable": "메트로놈 켜기",
     "metroDisable": "메트로놈 끄기",
     "metroVolume": "메트로놈 볼륨",

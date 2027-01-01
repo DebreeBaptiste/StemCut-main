@@ -18,17 +18,19 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Navbar from '@/components/Navbar';
+import ImportQueue from '@/components/ImportQueue';
 import {
   uploadFile,
   importYoutube,
-  getStatus,
+  getQueue,
+  removeFromQueue,
+  retryImport,
   getModes,
   type JobStatus,
+  type QueueItem,
   type SeparationMode,
   type SeparationModeId,
 } from '@/lib/api';
-
-type State = 'idle' | 'processing';
 
 const MODE_ICONS: Record<SeparationModeId, LucideIcon> = {
   fast: Zap,
@@ -69,10 +71,12 @@ export default function HomePage() {
     [t, tMixer],
   );
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<State>('idle');
-  const [progress, setProgress] = useState(0);
-  const [progressMsg, setProgressMsg] = useState('');
-  const [ytUrl, setYtUrl] = useState('');
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [showQueue, setShowQueue] = useState(false);
+  const [adding, setAdding] = useState(false);
+  // Morceau importé seul : le mixeur s'ouvre dès qu'il est prêt.
+  const autoOpenRef = useRef<string | null>(null);
+  const [ytUrls, setYtUrls] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
   const [mode, setMode] = useState<SeparationModeId>(loadSavedMode);
@@ -91,78 +95,117 @@ export default function HomePage() {
     localStorage.setItem(MODE_STORAGE_KEY, id);
   }, []);
 
-  const startProcessing = useCallback(
-    async (fn: () => Promise<{ job_id: string }>) => {
-      setState('processing');
-      setProgress(0);
-      setProgressMsg(t('processingInit'));
-      setError('');
+  const busy = queue.some((i) => i.status === 'queued' || i.status === 'processing');
 
-      try {
-        const { job_id } = await fn();
+  const refreshQueue = useCallback(async () => {
+    const items = await getQueue();
+    setQueue(items);
+    const single = items.find((i) => i.job_id === autoOpenRef.current);
+    if (single?.status === 'completed') {
+      autoOpenRef.current = null;
+      await removeFromQueue(single.job_id).catch(() => {});
+      navigate(`/mixer/${single.job_id}`);
+    }
+    return items;
+  }, [navigate]);
 
-        const pollStatus = async () => {
-          try {
-            const data = await getStatus(job_id);
+  // Retour sur l'accueil pendant un traitement : on retrouve la file.
+  useEffect(() => {
+    refreshQueue()
+      .then((items) => {
+        if (items.some((i) => i.status !== 'completed')) setShowQueue(true);
+      })
+      .catch(() => {});
+  }, [refreshQueue]);
 
-            setProgress(data.progress ?? 0);
-            setProgressMsg(formatStep(data));
+  useEffect(() => {
+    if (!busy) return;
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const poll = async () => {
+      await refreshQueue().catch(() => {});
+      if (!stopped) timer = setTimeout(poll, 1000);
+    };
+    timer = setTimeout(poll, 500);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [busy, refreshQueue]);
 
-            if (data.status === 'completed') {
-              navigate(`/mixer/${job_id}`);
-            } else if (data.status === 'error') {
-              setState('idle');
-              setProgress(0);
-              setError(
-                data.message
-                  ? `${t('progress.error')}: ${data.message}`
-                  : t('errorGeneric'),
-              );
-            } else {
-              setTimeout(pollStatus, 1000);
-            }
-          } catch {
-            setTimeout(pollStatus, 2000);
-          }
-        };
-
-        setTimeout(pollStatus, 500);
-      } catch (err: unknown) {
-        setState('idle');
-        setProgress(0);
-        setError(
-          err instanceof Error ? err.message : t('errorGeneric'),
-        );
+  const addToQueue = useCallback(
+    async (imports: (() => Promise<{ job_id: string }>)[]) => {
+      if (!imports.length) return;
+      autoOpenRef.current = null;
+      setAdding(true);
+      const added: string[] = [];
+      for (const send of imports) {
+        try {
+          added.push((await send()).job_id);
+          setShowQueue(true);
+          await refreshQueue().catch(() => {});
+        } catch (err: unknown) {
+          setError(err instanceof Error ? err.message : t('errorGeneric'));
+        }
       }
+      if (imports.length === 1 && added.length === 1 && !busy) {
+        autoOpenRef.current = added[0];
+        await refreshQueue().catch(() => {});
+      }
+      setAdding(false);
     },
-    [navigate, t, formatStep],
+    [busy, refreshQueue, t],
   );
 
-  const handleFile = useCallback(
-    (file: File) => {
-      if (!file.type.startsWith('audio')) {
-        setError(t('errorFormat'));
-        return;
-      }
-      startProcessing(() => uploadFile(file, mode));
+  const handleFiles = useCallback(
+    (list: FileList | null) => {
+      const files = [...(list ?? [])];
+      const rejected = files.filter((f) => !f.type.startsWith('audio'));
+      setError(
+        rejected.length
+          ? `${t('errorFormat')} (${rejected.map((f) => f.name).join(', ')})`
+          : '',
+      );
+      void addToQueue(
+        files.filter((f) => !rejected.includes(f)).map((f) => () => uploadFile(f, mode)),
+      );
     },
-    [startProcessing, t, mode],
+    [addToQueue, t, mode],
   );
 
   const handleDrop = useCallback(
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragging(false);
-      const file = e.dataTransfer.files[0];
-      if (file) handleFile(file);
+      if (!adding) handleFiles(e.dataTransfer.files);
     },
-    [handleFile],
+    [adding, handleFiles],
   );
 
   const handleYoutubeImport = useCallback(() => {
-    if (!ytUrl.trim()) return;
-    startProcessing(() => importYoutube(ytUrl.trim(), mode));
-  }, [ytUrl, startProcessing, mode]);
+    const urls = [...new Set(ytUrls.split(/\s+/).filter(Boolean))];
+    if (adding || !urls.length) return;
+    // Lien de playlist sans vidéo : yt-dlp téléchargerait toute la liste.
+    if (urls.some((u) => /\/playlist\?/.test(u))) {
+      setError(t('errorPlaylist'));
+      return;
+    }
+    setError('');
+    setYtUrls('');
+    void addToQueue(urls.map((u) => () => importYoutube(u, mode)));
+  }, [adding, ytUrls, addToQueue, mode, t]);
+
+  const queueAction = useCallback(
+    async (action: () => Promise<unknown>) => {
+      try {
+        await action();
+      } catch {
+        // L'état a changé entre-temps (démarré, supprimé) : la liste à jour suffit.
+      }
+      await refreshQueue().catch(() => {});
+    },
+    [refreshQueue],
+  );
 
   return (
     <div
@@ -188,38 +231,34 @@ export default function HomePage() {
           </h1>
         </div>
 
-        {/* Processing state */}
-        {state === 'processing' ? (
-          <div
-            className='w-full max-w-lg rounded-2xl p-8'
-            style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
-          >
-            <p className='text-center text-gray-300 mb-5 font-medium'>
-              {progressMsg || t('processingDefault')}
-            </p>
-            <div
-              className='w-full h-2 rounded-full mb-3'
-              style={{ background: 'var(--track)' }}
-            >
-              <div
-                className='h-2 rounded-full transition-all duration-500'
-                style={{
-                  width: `${progress}%`,
-                  background: 'linear-gradient(to right, #7c3aed, #d946ef)',
-                }}
-              />
-            </div>
-            <p className='text-center text-gray-500 text-sm'>{progress}%</p>
-            <p className='text-center text-gray-600 text-xs mt-3'>
-              {t(
-                mode === 'hq'
-                  ? 'processingHintHq'
-                  : mode === 'studio'
-                    ? 'processingHintStudio'
-                    : 'processingHint',
-              )}
-            </p>
-          </div>
+        {showQueue && queue.length > 0 ? (
+          <ImportQueue
+            items={queue}
+            formatStep={formatStep}
+            isDragging={isDragging}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            onOpen={(id) => navigate(`/mixer/${id}`)}
+            onRemove={(id) => void queueAction(() => removeFromQueue(id))}
+            onRetry={(id) => void queueAction(() => retryImport(id))}
+            onClearDone={() =>
+              void queueAction(() =>
+                Promise.all(
+                  queue
+                    .filter((i) => i.status === 'completed')
+                    .map((i) => removeFromQueue(i.job_id)),
+                ),
+              )
+            }
+            onAdd={() => {
+              autoOpenRef.current = null;
+              setShowQueue(false);
+            }}
+          />
         ) : (
           <>
             {/* Mode de séparation */}
@@ -307,10 +346,13 @@ export default function HomePage() {
                 ref={fileInputRef}
                 type='file'
                 accept='audio/*'
+                multiple
+                disabled={adding}
                 className='hidden'
-                onChange={(e) =>
-                  e.target.files?.[0] && handleFile(e.target.files[0])
-                }
+                onChange={(e) => {
+                  handleFiles(e.target.files);
+                  e.target.value = '';
+                }}
               />
             </div>
 
@@ -325,19 +367,24 @@ export default function HomePage() {
                 {t('youtubeLabel')}
               </p>
               <div className='flex gap-2'>
-                <input
-                  type='text'
+                <textarea
+                  rows={Math.min(4, ytUrls.split('\n').length)}
                   placeholder='https://www.youtube.com/watch?v=...'
-                  value={ytUrl}
-                  onChange={(e) => setYtUrl(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleYoutubeImport()}
-                  className='flex-1 rounded-lg px-3 py-2 text-sm text-ink outline-none'
+                  aria-label={t('youtubeLabel')}
+                  value={ytUrls}
+                  onChange={(e) => setYtUrls(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' || e.shiftKey) return;
+                    e.preventDefault();
+                    handleYoutubeImport();
+                  }}
+                  className='flex-1 rounded-lg px-3 py-2 text-sm text-ink outline-none resize-none'
                   style={{ background: 'var(--panel)', border: '1px solid var(--line-2)' }}
                 />
                 <button
                   onClick={handleYoutubeImport}
-                  disabled={!ytUrl.trim()}
-                  className='px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-opacity'
+                  disabled={adding || !ytUrls.trim()}
+                  className='self-start px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 transition-opacity'
                   style={{
                     background: 'linear-gradient(135deg, #7c3aed, #d946ef)',
                   }}
@@ -347,10 +394,19 @@ export default function HomePage() {
               </div>
             </div>
 
-            {error && (
-              <p className='mt-4 short:mt-2 text-red-400 text-sm text-center'>{error}</p>
+            {queue.length > 0 && (
+              <button
+                onClick={() => setShowQueue(true)}
+                className='mt-4 short:mt-2 text-violet-400 text-sm hover:underline flex-shrink-0'
+              >
+                {t('queue.show', { count: queue.length })}
+              </button>
             )}
           </>
+        )}
+
+        {error && (
+          <p className='mt-4 short:mt-2 text-red-400 text-sm text-center'>{error}</p>
         )}
       </main>
     </div>
