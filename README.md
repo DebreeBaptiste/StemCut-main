@@ -6,23 +6,22 @@ Application locale de séparation audio en stems. Drag & drop une chanson, mutez
 
 ## Distribution (utilisateurs finaux)
 
-Téléchargez le DMG correspondant à votre Mac :
+Téléchargez StemCut sur [stemcut.app](https://www.stemcut.app) ou dans les [releases](https://github.com/DebreeBaptiste/StemCut-main/releases/latest) :
 
-| Architecture | Fichier |
+| Système | Fichier |
 | --- | --- |
-| Apple Silicon (M1/M2/M3…) | `StemCut-*-arm64.dmg` |
-| Intel (x86_64) | `StemCut-*-x64.dmg` |
+| macOS 13 ou plus récent, Apple Silicon (M1/M2/M3…) | `StemCut-*-arm64.dmg` |
+| Windows 10 / 11 (64 bits) | `StemCut.Setup.*.exe` |
+| macOS 12 Monterey, Apple Silicon | `StemCut-1.5.1-arm64.dmg` ([v1.5.1](https://github.com/DebreeBaptiste/StemCut-main/releases/tag/v1.5.1)) |
 
-Après installation :
+Les Mac Intel ne sont pas pris en charge.
 
-```bash
-# Une seule fois, pour lever la quarantaine Gatekeeper
-xattr -cr /Applications/StemCut.app
-```
+- **macOS** : ouvrez le DMG et glissez StemCut dans Applications. L'app est signée et notarisée par Apple.
+- **Windows** : si SmartScreen affiche un avertissement, cliquez sur « Informations complémentaires » puis « Exécuter quand même ».
 
-> **Premier lancement** : Demucs télécharge le modèle htdemucs (~450 Mo) dans `~/.cache/torch/hub/`. Les lancements suivants ne le re-téléchargent pas.
+> **Première séparation** : chaque mode télécharge son modèle une seule fois (environ 84 Mo pour le mode rapide, 1 Go pour Voix studio). Ensuite, la séparation marche sans connexion.
 
-Les fichiers de travail (stems, jobs) sont stockés dans `~/Library/Application Support/StemCut/storage/`.
+Les morceaux et les tablatures sont stockés dans `~/Library/Application Support/StemCut/storage/` sur Mac et `%APPDATA%\StemCut\storage\` sur Windows. Le dossier se change dans les réglages.
 
 ---
 
