@@ -8,20 +8,17 @@
     "heroPrefix": "Isole cada",
     "heroHighlight": "instrumento",
     "heroSuffix": "das suas músicas",
-    "processingDefault": "Separando stems com Demucs...",
-    "processingInit": "Inicializando...",
     "processingHint": "Isso pode levar de 1 a 5 minutos dependendo da sua máquina",
     "processingHintHq": "Modo alta qualidade: conte cerca de 4× o tempo habitual",
     "processingHintStudio": "Modo voz de estúdio: conte cerca de 3× a duração da música",
-    "dropzoneLabel": "Arraste e solte um arquivo de áudio",
+    "dropzoneLabel": "Arraste e solte um ou mais arquivos de áudio",
     "dropzoneHint": "MP3, WAV, FLAC • Processado via Demucs",
-    "youtubeLabel": "Ou importe do YouTube",
+    "youtubeLabel": "Ou importe do YouTube (um link por linha)",
     "youtubeButton": "Importar",
     "errorFormat": "Formato não suportado. Use MP3, WAV ou FLAC.",
     "errorGeneric": "Ocorreu um erro",
     "progress": {
       "init": "Inicializando...",
-      "fileReceived": "Arquivo recebido, iniciando...",
       "youtubeDownload": "Baixando do YouTube...",
       "separationStart": "Iniciando a separação...",
       "aiInit": "Carregando os módulos de IA...",
@@ -41,7 +38,9 @@
       "done": "Pronto!",
       "error": "A separação falhou",
       "separatingVocals": "Isolando a voz (RoFormer)...",
-      "separatingInstruments": "Separando bateria e baixo..."
+      "separatingInstruments": "Separando bateria e baixo...",
+      "queued": "Na fila",
+      "interrupted": "Interrompido ao fechar o app"
     },
     "modes": {
       "title": "Modo de separação",
@@ -62,6 +61,16 @@
         "desc": "4 faixas · voz mais limpa"
       },
       "download": "Primeiro uso: download de ~{size} MB"
+    },
+    "errorPlaylist": "Links de playlists não são compatíveis. Cole os links dos vídeos, um por linha.",
+    "queue": {
+      "title": "Músicas prontas: {done}/{total}",
+      "show": "Ver a fila ({count})",
+      "clearDone": "Ocultar músicas prontas",
+      "open": "Abrir",
+      "retry": "Tentar novamente",
+      "remove": "Remover",
+      "add": "Adicionar músicas"
     }
   },
   "mixer": {
@@ -87,6 +96,14 @@
     "loopActive": "⟳ Loop: {start} → {end}",
     "loopEnable": "Selecionar uma seção para tocar em loop",
     "loopDisable": "Desativar loop",
+    "trainer": "Velocidade progressiva",
+    "trainerTitle": "Acelera o trecho em loop conforme você repete",
+    "trainer_from": "Início",
+    "trainer_to": "Meta",
+    "trainer_step": "Incremento",
+    "trainer_every": "Repetições por incremento",
+    "trainerStatus": "{speed}% · repetição {pass}/{every}",
+    "trainerReached": "{speed}% · meta atingida",
     "metroEnable": "Ativar metrônomo",
     "metroDisable": "Desativar metrônomo",
     "metroVolume": "Volume do metrônomo",

@@ -6,7 +6,10 @@ import {
   Star, Play, Pause, Search,
 } from 'lucide-react'
 import Navbar from '@/components/Navbar'
-import { listJobs, deleteJob, renameJob, setFavorite, stemStreamUrl, type Job } from '@/lib/api'
+import {
+  getQueue, listJobs, deleteJob, renameJob, setFavorite, stemStreamUrl,
+  type Job, type QueueItem,
+} from '@/lib/api'
 
 type SortKey = 'date' | 'name' | 'size'
 
@@ -33,6 +36,7 @@ export default function BibliothequePage() {
   const tHome = useTranslations('home')
   const locale = useLocale()
   const [jobs, setJobs] = useState<Job[]>([])
+  const [pending, setPending] = useState<QueueItem[]>([])
   const [loading, setLoading] = useState(true)
   const [totalMb, setTotalMb] = useState(0)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -49,8 +53,9 @@ export default function BibliothequePage() {
 
   const load = useCallback(async () => {
     try {
-      const { jobs } = await listJobs()
+      const [{ jobs }, queue] = await Promise.all([listJobs(), getQueue()])
       setJobs(jobs)
+      setPending(queue.filter(i => i.status !== 'completed'))
       setTotalMb(jobs.reduce((acc, j) => acc + j.size_mb, 0))
     } finally {
       setLoading(false)
@@ -58,6 +63,21 @@ export default function BibliothequePage() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  // Imports en cours : avancement suivi ici, liste rechargée dès qu'un morceau est prêt.
+  const importing = pending.some(i => i.status !== 'error')
+  const pendingCount = pending.length
+  useEffect(() => {
+    if (!importing) return
+    const timer = setInterval(async () => {
+      const queue = await getQueue().catch(() => null)
+      if (!queue) return
+      const next = queue.filter(i => i.status !== 'completed')
+      if (next.length === pendingCount) setPending(next)
+      else load()
+    }, 1500)
+    return () => clearInterval(timer)
+  }, [importing, pendingCount, load])
 
   useEffect(() => () => { audioRef.current?.pause() }, [])
 
@@ -189,11 +209,16 @@ export default function BibliothequePage() {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            {displayedJobs.map(job => (
+            {displayedJobs.map(job => {
+              const item = pending.find(i => i.job_id === job.job_id)
+              const ready = !item && job.stems_ready
+              // Pas encore prêt : la file d'attente de l'accueil, pas le mixeur.
+              const target = ready ? `/mixer/${job.job_id}` : item ? '/' : null
+              return (
               <div
                 key={job.job_id}
-                onClick={() => editingId !== job.job_id && navigate(`/mixer/${job.job_id}`)}
-                className="flex items-center gap-4 rounded-2xl px-5 py-4 cursor-pointer transition-colors hover:bg-hover"
+                onClick={() => editingId !== job.job_id && target && navigate(target)}
+                className={`flex items-center gap-4 rounded-2xl px-5 py-4 transition-colors ${target ? 'cursor-pointer hover:bg-hover' : ''}`}
                 style={{ background: 'var(--surface)', border: '1px solid var(--line)' }}
               >
                 {/* Play / icon */}
@@ -254,10 +279,14 @@ export default function BibliothequePage() {
                     {job.mode && job.mode !== 'fast' && (
                       <span className="text-violet-400">{`${tHome(`modes.${job.mode}.name`)} · `}</span>
                     )}
-                    {job.stems_ready ? (
+                    {ready ? (
                       <span className="text-green-400">{t('statusReady')}</span>
+                    ) : !item || item.status === 'error' ? (
+                      <span className="text-red-400">{tHome('progress.error')}</span>
+                    ) : item.status === 'queued' ? (
+                      <span className="text-gray-400">{tHome('progress.queued')}</span>
                     ) : (
-                      <span className="text-yellow-400">{t('statusProcessing')}</span>
+                      <span className="text-yellow-400">{`${t('statusProcessing')} · ${item.progress} %`}</span>
                     )}
                   </p>
                 </div>
@@ -280,10 +309,11 @@ export default function BibliothequePage() {
                   >
                     <Trash2 size={16} />
                   </button>
-                  {editingId !== job.job_id && <ChevronRight size={18} className="text-gray-600" />}
+                  {editingId !== job.job_id && target && <ChevronRight size={18} className="text-gray-600" />}
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
         )}
 

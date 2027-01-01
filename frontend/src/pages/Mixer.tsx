@@ -8,6 +8,7 @@ import {
   Download,
   Repeat,
   Timer,
+  TrendingUp,
   FolderArchive,
   FileMusic,
   Music,
@@ -35,6 +36,7 @@ import { formatKey } from "@/lib/musicKey";
 import { useLocaleContext } from "@/lib/locale";
 import { useMetronome } from "@/hooks/useMetronome";
 import { useSpacebar } from "@/hooks/useSpacebar";
+import { TRAINER_OPTIONS, useSpeedTrainer } from "@/hooks/useSpeedTrainer";
 import type { WrittenTab } from "@/lib/tabSync";
 
 // Chargé à la demande : alphaTab pèse plus que tout le reste de l'interface.
@@ -348,29 +350,38 @@ export default function MixerPage() {
     }
   }, []);
 
+  // Un passage ne compte que s'il a été joué presque en entier depuis le dernier
+  // départ ou déplacement : cliquer près de la fin ne fait pas accélérer.
+  const passStartRef = useRef(0);
+  const passDoneRef = useRef(() => {});
+  const restartLoop = useCallback(() => {
+    const { start, end } = loopRef.current;
+    const all = stemKeysRef.current.map((key) => waveRefs.current[key]);
+    all.forEach((ws) => ws?.seekTo(start / durationRef.current));
+    // Une piste arrivée au bout du fichier s'est mise en pause toute seule.
+    if (isPlayingRef.current) all.forEach((ws) => ws?.play());
+    setCurrentTime(start);
+    currentTimeRef.current = start;
+    const played = ((performance.now() - passStartRef.current) / 1000) * speedRef.current;
+    passStartRef.current = performance.now();
+    if (played >= (end - start) * 0.8) passDoneRef.current();
+  }, []);
+
   const handleTimeUpdate = useCallback((t: number) => {
     setCurrentTime(t);
     currentTimeRef.current = t;
     const { enabled, start, end } = loopRef.current;
-    const dur = durationRef.current;
-    if (enabled && end - start > 0.3 && t >= end && dur > 0) {
-      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
-      setCurrentTime(start);
-      currentTimeRef.current = start;
-    }
-  }, []);
+    if (enabled && end - start > 0.3 && t >= end && durationRef.current > 0) restartLoop();
+  }, [restartLoop]);
 
   const handleFinish = useCallback(() => {
-    const { enabled, start } = loopRef.current;
-    const dur = durationRef.current;
-    if (enabled && dur > 0) {
-      stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(start / dur));
-      setCurrentTime(start);
+    if (loopRef.current.enabled && durationRef.current > 0) {
+      restartLoop();
     } else {
       setIsPlaying(false);
       setCurrentTime(0);
     }
-  }, []);
+  }, [restartLoop]);
 
   const togglePlay = useCallback(() => {
     const all = stemKeysRef.current.map((k) => waveRefs.current[k]).filter(
@@ -386,6 +397,7 @@ export default function MixerPage() {
         all.forEach((ws) => ws.seekTo(start / dur));
         setCurrentTime(start);
       }
+      passStartRef.current = performance.now();
       all.forEach((ws) => ws.play());
       setIsPlaying(true);
     }
@@ -398,10 +410,25 @@ export default function MixerPage() {
     stemKeysRef.current.forEach((key) => waveRefs.current[key]?.setPlaybackRate(r));
   }, []);
 
+  const hasLoop =
+    loopMode &&
+    loopStart !== null &&
+    loopEnd !== null &&
+    loopEnd - loopStart > 0.3 &&
+    duration > 0;
+
+  const trainer = useSpeedTrainer(
+    hasLoop && !isSelecting ? `${loopStart}-${loopEnd}` : null,
+    speed,
+    setSpeedAll,
+  );
+  passDoneRef.current = trainer.passDone;
+
   // Seek all tracks to a given time in seconds
   const seekAllToTime = useCallback((t: number) => {
     const dur = durationRef.current;
     if (!dur) return;
+    passStartRef.current = performance.now();
     stemKeysRef.current.forEach((key) => waveRefs.current[key]?.seekTo(t / dur));
     setCurrentTime(t);
   }, []);
@@ -526,6 +553,7 @@ export default function MixerPage() {
             waveRefs.current[key]?.seekTo(start / dur),
           );
           setCurrentTime(start);
+          passStartRef.current = performance.now();
         }
       }
       selectingRef.current = false;
@@ -543,7 +571,8 @@ export default function MixerPage() {
   const handleSeekBarMouseDown = startInteraction;
   const handleWaveformMouseDown = startInteraction;
 
-  const toggleLoopMode = useCallback(() => {
+  const toggleLoopMode = () => {
+    if (loopMode) trainer.stop();
     setLoopMode((prev) => {
       if (prev) {
         setLoopStart(null);
@@ -551,7 +580,7 @@ export default function MixerPage() {
       }
       return !prev;
     });
-  }, []);
+  };
 
   const toggleMute = useCallback(
     (key: StemKey) => {
@@ -737,12 +766,6 @@ export default function MixerPage() {
   }
 
   const fraction = duration ? currentTime / duration : 0;
-  const hasLoop =
-    loopMode &&
-    loopStart !== null &&
-    loopEnd !== null &&
-    loopEnd - loopStart > 0.3 &&
-    duration > 0;
 
   return (
     <div
@@ -1086,6 +1109,62 @@ export default function MixerPage() {
           </p>
         )}
 
+        {/* Vitesse progressive */}
+        {loopMode && (
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mb-3 text-xs text-gray-400">
+            <button
+              onClick={() => (trainer.enabled ? trainer.stop() : trainer.start())}
+              disabled={!allReady}
+              aria-pressed={trainer.enabled}
+              title={t("trainerTitle")}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-semibold transition-colors disabled:opacity-40"
+              style={{
+                background: trainer.enabled ? "rgba(251, 191, 36, 0.12)" : "transparent",
+                color: trainer.enabled ? "var(--loop)" : "rgb(var(--gray-400))",
+                border: `1px solid ${trainer.enabled ? "var(--loop)" : "var(--line-2)"}`,
+              }}
+            >
+              <TrendingUp size={13} /> {t("trainer")}
+            </button>
+            {trainer.enabled && (
+              <>
+                {(["from", "to", "step", "every"] as const).map((key) => (
+                  <label key={key} className="flex items-center gap-1.5">
+                    {t(`trainer_${key}`)}
+                    <select
+                      value={trainer.settings[key]}
+                      onChange={(e) => {
+                        trainer.change(key, +e.target.value);
+                        // Sans le focus, la barre d'espace reste lecture / pause.
+                        e.target.blur();
+                      }}
+                      className="rounded-lg px-1.5 py-1 text-ink"
+                      style={{ background: "var(--control)", border: "1px solid var(--line-2)" }}
+                    >
+                      {TRAINER_OPTIONS[key]
+                        .filter((v) => key !== "to" || v > trainer.settings.from)
+                        .map((v) => (
+                          <option key={v} value={v}>
+                            {key === "every" ? v : `${key === "step" ? "+" : ""}${v} %`}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                ))}
+                <span className="text-amber-400 font-semibold tabular-nums" role="status">
+                  {trainer.reached
+                    ? t("trainerReached", { speed: trainer.speed })
+                    : t("trainerStatus", {
+                        speed: trainer.speed,
+                        pass: trainer.pass,
+                        every: trainer.settings.every,
+                      })}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Custom seek bar */}
         <div
           ref={seekBarRef}
@@ -1327,7 +1406,7 @@ export default function MixerPage() {
             {[0.5, 0.75, 1, 1.25].map((r) => (
               <button
                 key={r}
-                onClick={() => setSpeedAll(r)}
+                onClick={() => (trainer.enabled ? trainer.stop(r) : setSpeedAll(r))}
                 className="px-3 py-1.5 text-xs font-medium transition-colors"
                 style={{
                   background:
