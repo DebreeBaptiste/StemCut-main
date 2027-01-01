@@ -1,5 +1,7 @@
 # StemCut 🎧✂️
 
+[![Téléchargements](https://img.shields.io/github/downloads/DebreeBaptiste/StemCut-main/total?label=downloads&color=7c3aed)](https://github.com/DebreeBaptiste/StemCut-main/releases)
+
 Application locale de séparation audio en stems. Drag & drop une chanson, mutez ce que vous voulez, exportez votre mix parfait.
 
 ## Distribution (utilisateurs finaux)
